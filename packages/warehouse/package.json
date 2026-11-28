@@ -1,0 +1,16 @@
+{
+  "name": "@rdi/warehouse",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "extract": "pwsh -NoProfile -File extract/extract-rediker.ps1",
+    "load": "tsx --env-file-if-exists=../../.env src/load.ts"
+  },
+  "dependencies": {
+    "mysql2": "^3.24.6"
+  }
+}

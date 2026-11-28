@@ -1,0 +1,216 @@
+// Semantic layer service. Runs compiled parts through the read-only warehouse pool with a statement
+// timeout and row cap, merges them, and returns rows with the model version, build, lineage, a
+// plain-English explanation and the SQL hash. Adapted from DI Next's service.
+import { createHash } from 'node:crypto';
+import type { Pool } from 'mysql2/promise';
+import { searchCatalog, type CatalogHints, type CatalogResult } from './catalog.ts';
+import { compile, type CompileEnv } from './compile.ts';
+import { loadModel, type Metric, type MetricFormat, type SemanticModel } from './model.ts';
+import { listStudents, type StudentList } from './records.ts';
+import { SemanticError, SemanticQueryRequest, type QueryContext, type SemanticQueryInput } from './request.ts';
+
+export interface BuildInfo {
+  buildId: string;
+  /** The latest date the data describes. */
+  asOf: string;
+  /** When the warehouse was built from the snapshot. */
+  completedAt: string;
+  /** When the snapshot was read from the source. */
+  extractedAt: string;
+  source: string;
+  currentYear: string;
+}
+
+export interface ResultColumn {
+  key: string;
+  label: string;
+  kind: 'dimension' | 'metric';
+  format?: MetricFormat;
+}
+
+export type ResultRow = Record<string, string | number | null>;
+
+export interface SemanticResult {
+  queryId: string;
+  modelVersion: string;
+  build: BuildInfo;
+  request: SemanticQueryRequest;
+  columns: ResultColumn[];
+  rows: ResultRow[];
+  rowCount: number;
+  truncated: boolean;
+  years: string[];
+  filtersApplied: string[];
+  lineage: { metric: string; measures: string[]; tables: string[] }[];
+  explanation: string;
+  /** Known gaps in the source for the metrics used. */
+  caveats: string[];
+  /** Metrics in this result that count students, so "Show these students" can list them. */
+  listable: string[];
+  /** Present only for users with the Query Browser permission. */
+  sql?: string[];
+  sqlHash: string;
+  elapsedMs: number;
+}
+
+export interface MetricDefinition {
+  name: string;
+  label: string;
+  description: string;
+  formula: string;
+  basis?: string;
+  owner: string;
+  version: string;
+  dimensionsAllowed: string[];
+  caveat?: string;
+}
+
+const STATEMENT_TIMEOUT_MS = 30_000;
+export const AGENT_ROW_CAP = 10_000;
+
+export class SemanticService {
+  private constructor(
+    readonly model: SemanticModel,
+    private readonly pool: Pool,
+    readonly build: BuildInfo,
+    readonly dimensionValues: Record<string, string[]>,
+  ) {}
+
+  static async create(pool: Pool, tenant: string): Promise<SemanticService> {
+    const model = loadModel(tenant);
+    const [builds] = (await pool.query("SELECT build_id, as_of_date, completed_at, extracted_at, source_database FROM meta_build WHERE state = 'completed' ORDER BY completed_at DESC LIMIT 1")) as unknown as [{ build_id: string; as_of_date: string; completed_at: string; extracted_at: string; source_database: string }[]];
+    const b = builds[0];
+    if (!b) throw new Error(`School ${tenant} has no completed build. Run npm run db:load.`);
+    const [[year]] = (await pool.query('SELECT name FROM k12_year WHERE is_active = 1 ORDER BY sort_order DESC LIMIT 1')) as unknown as [[{ name: string } | undefined]];
+    if (!year) throw new Error('The warehouse has no current school year');
+    const dimensionValues: Record<string, string[]> = {};
+    for (const dim of Object.values(model.dimensions)) {
+      if (dim.values) dimensionValues[dim.name] = dim.values;
+      else if (dim.valuesSql) {
+        const [rows] = (await pool.query(dim.valuesSql)) as unknown as [Record<string, string>[]];
+        dimensionValues[dim.name] = rows.map((r) => String(Object.values(r)[0]));
+      }
+    }
+    return new SemanticService(model, pool, { buildId: b.build_id, asOf: b.as_of_date.slice(0, 10), completedAt: b.completed_at.replace(' ', 'T'), extractedAt: b.extracted_at, source: `Rediker AdminPlus (${b.source_database})`, currentYear: year.name }, dimensionValues);
+  }
+
+  private get env(): CompileEnv {
+    return { model: this.model, dimensionValues: this.dimensionValues, currentYear: this.build.currentYear };
+  }
+
+  search(query: string, hints?: CatalogHints): CatalogResult {
+    return searchCatalog(this.model, query, this.dimensionValues, hints);
+  }
+
+  definition(name: string): MetricDefinition {
+    const m = this.model.metrics[name];
+    if (!m) throw new SemanticError('UNKNOWN_METRIC', `There is no metric called "${name}".`, Object.keys(this.model.metrics));
+    return { name: m.name, label: m.label, description: m.description, formula: formulaOf(m, this.model), basis: m.basis, owner: m.owner, version: this.model.version, dimensionsAllowed: m.dimensionsAllowed.map((d) => this.model.dimensions[d]!.label), caveat: m.caveat };
+  }
+
+  /** The students a counting metric counts, under the same filters and purview. */
+  students(req: { metric: string; filters?: { dimension: string; values: string[] }[]; limit?: number }, ctx: QueryContext): Promise<StudentList> {
+    return listStudents(this.pool, this.env, req, ctx);
+  }
+
+  /** Validates, compiles, secures and runs a semantic query. Throws SemanticError. */
+  async query(input: SemanticQueryInput, ctx: QueryContext): Promise<SemanticResult> {
+    const started = Date.now();
+    const parsed = SemanticQueryRequest.safeParse(input);
+    if (!parsed.success) throw new SemanticError('INVALID_REQUEST', `The query request is not valid: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+    const request = parsed.data;
+    const compiled = compile(request, ctx, this.env);
+
+    const merged = new Map<string, ResultRow>();
+    for (const part of compiled.parts) {
+      const [rows] = (await this.pool.query({ sql: part.sql, timeout: STATEMENT_TIMEOUT_MS }, part.params)) as unknown as [Record<string, unknown>[]];
+      for (const r of rows.slice(0, AGENT_ROW_CAP)) {
+        const dims = request.dimensions.map((_, i) => String(r[`d${i}`] ?? ''));
+        const key = dims.join('\u0000');
+        const row = merged.get(key) ?? Object.fromEntries(request.dimensions.map((d, i) => [d, dims[i]!]));
+        for (const m of part.measures) row[`__${m}`] = r[`m_${m}`] === null ? null : Number(r[`m_${m}`]);
+        merged.set(key, row);
+      }
+    }
+
+    let rows = [...merged.values()].map((row) => {
+      const out: ResultRow = {};
+      for (const d of request.dimensions) out[d] = row[d] ?? null;
+      for (const m of compiled.metrics) out[m.name] = metricValue(m, row);
+      return out;
+    });
+
+    const order = request.order.filter((o) => request.dimensions.includes(o.field) || request.metrics.includes(o.field));
+    rows.sort((a, b) => {
+      for (const o of order) {
+        const c = compareValues(a[o.field] ?? null, b[o.field] ?? null) * (o.dir === 'desc' ? -1 : 1);
+        if (c) return c;
+      }
+      for (const d of request.dimensions) {
+        // Grade levels and school years keep their natural order (grade 2 before grade 10).
+        const fixed = this.model.dimensions[d]!.values ?? this.dimensionValues[d];
+        const c = fixed?.length ? fixed.indexOf(String(a[d])) - fixed.indexOf(String(b[d])) : compareValues(a[d] ?? null, b[d] ?? null);
+        if (c) return c;
+      }
+      return 0;
+    });
+    const rowCount = rows.length;
+    rows = rows.slice(0, request.limit);
+
+    const columns: ResultColumn[] = [
+      ...request.dimensions.map((d) => ({ key: d, label: this.model.dimensions[d]!.label, kind: 'dimension' as const })),
+      ...compiled.metrics.map((m) => ({ key: m.name, label: m.label, kind: 'metric' as const, format: m.format })),
+    ];
+    const sqlText = compiled.parts.map((p) => `${p.sql}\n-- params: ${JSON.stringify(p.params)}`);
+    const sqlHash = `sha256:${createHash('sha256').update(sqlText.join('\n;\n')).digest('hex').slice(0, 16)}`;
+    return {
+      queryId: `sq_${createHash('sha256').update(`${this.model.version}|${this.build.buildId}|${JSON.stringify(request)}|${JSON.stringify(ctx.purviewGrades ?? null)}`).digest('hex').slice(0, 12)}`,
+      modelVersion: this.model.version,
+      build: this.build,
+      request,
+      columns,
+      rows,
+      rowCount,
+      truncated: rowCount > rows.length,
+      years: compiled.years,
+      filtersApplied: compiled.filtersApplied,
+      lineage: compiled.lineage,
+      explanation: explain(compiled.metrics, request, compiled.years, this.model),
+      caveats: [...new Set(compiled.metrics.flatMap((m) => (m.caveat ? [m.caveat] : [])))],
+      listable: compiled.metrics.filter((m) => m.studentsWhere).map((m) => m.name),
+      sql: ctx.canViewSql ? sqlText : undefined,
+      sqlHash,
+      elapsedMs: Date.now() - started,
+    };
+  }
+}
+
+function metricValue(m: Metric, row: ResultRow): number | null {
+  if (m.type === 'simple') return (row[`__${m.measures[0]}`] as number | null | undefined) ?? 0;
+  const num = row[`__${m.measures[0]}`] as number | null | undefined;
+  const den = row[`__${m.measures[1]}`] as number | null | undefined;
+  if (num === null || num === undefined || !den) return null;
+  return m.scale === 'percent' || m.scale === 'per_100' ? (num / den) * 100 : num / den;
+}
+
+function compareValues(a: string | number | null, b: string | number | null) {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true });
+}
+
+function formulaOf(m: Metric, model: SemanticModel) {
+  const readable = (s: string) => s.replaceAll('_', ' ');
+  if (m.type === 'simple') return `Count of ${readable(m.measures[0]!)}`;
+  const [n, d] = [readable(m.measures[0]!), readable(m.measures[1]!)];
+  void model;
+  return m.scale === 'percent' ? `${n} ÷ ${d} × 100` : m.scale === 'per_100' ? `${n} ÷ ${d} × 100 (per hundred)` : `${n} ÷ ${d}`;
+}
+
+function explain(metrics: Metric[], request: SemanticQueryRequest, years: string[], model: SemanticModel) {
+  const parts = metrics.map((m) => `${m.label}: ${m.description}`);
+  const by = request.dimensions.length ? ` Broken down by ${request.dimensions.map((d) => model.dimensions[d]!.label.toLowerCase()).join(' and ')}.` : '';
+  const when = years.length === 1 ? ` School year ${years[0]}.` : years.length ? ` School years ${years[0]} to ${years[years.length - 1]}.` : '';
+  return `${parts.join(' ')}${by}${when}`;
+}

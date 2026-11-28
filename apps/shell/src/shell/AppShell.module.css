@@ -1,0 +1,81 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: var(--app-height, 100dvh);
+
+  /* clip, not hidden: a hidden container can still be scrolled by scrollIntoView and focus. */
+  overflow: clip;
+
+  /* A phone on its side keeps the notch and rounded corners clear. */
+  padding-right: env(safe-area-inset-right);
+  padding-left: env(safe-area-inset-left);
+  background: var(--color-bg-app);
+}
+
+.skip {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-default);
+  color: var(--color-text-on-accent);
+  transform: translateY(-200%);
+  z-index: var(--z-toast);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+.body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 0;
+  overflow: clip;
+}
+
+.withWorkspace {
+  grid-template-columns: auto minmax(0, 1fr) minmax(360px, var(--ws-width));
+}
+
+.canvasCol {
+  position: relative;
+  display: grid;
+
+  /* One column that may shrink: without it the track grows to the header's width and the
+     conversation slides under an open side panel. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.withHeader {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.canvas {
+  min-height: 0;
+  overflow-y: auto;
+  outline: none;
+  scroll-padding-bottom: var(--space-8);
+}
+
+.hidden {
+  visibility: hidden;
+}
+
+.phone .body,
+.tablet .body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* An open sheet shares the canvas's cell (WorkspacePane.module.css), and the ask box keeps the row below. */
+.phone .canvas,
+.tablet .canvas {
+  grid-row: 1;
+  grid-column: 1;
+}

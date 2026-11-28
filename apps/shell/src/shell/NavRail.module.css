@@ -1,0 +1,367 @@
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: 60px;
+  min-height: 0;
+  padding: var(--space-4) var(--space-3);
+  overflow: hidden;
+  border-right: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  outline: none;
+}
+
+.expanded {
+  align-items: stretch;
+  width: 260px;
+  padding: var(--space-4);
+}
+
+.drawer {
+  position: fixed;
+  z-index: var(--z-overlay);
+  top: 0;
+  bottom: 0;
+  left: 0;
+  max-width: 85vw;
+  padding-top: calc(var(--space-4) + env(safe-area-inset-top));
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  padding-left: calc(var(--space-4) + env(safe-area-inset-left));
+  overscroll-behavior: contain;
+  box-shadow: var(--elevation-3);
+}
+
+/* In the phone drawer every row is a full touch target, and the small labels stay legible. */
+@media (width < 768px) {
+  .drawer .item,
+  .drawer .task,
+  .drawer .newTask,
+  .drawer .search {
+    min-height: var(--target-min);
+  }
+
+  .drawer .allTasks {
+    display: flex;
+    align-items: center;
+    min-height: var(--target-min);
+  }
+
+  .drawer .company {
+    font-size: var(--type-overline-size);
+  }
+
+  .drawer .kbd {
+    display: none;
+  }
+}
+
+.scrim {
+  position: fixed;
+  z-index: var(--z-overlay);
+  inset: 0;
+  border: 0;
+  background: var(--color-scrim);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 36px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  border-radius: var(--radius-md);
+  color: inherit;
+  text-decoration: none;
+}
+
+.company {
+  color: var(--color-text-muted);
+  font-size: var(--type-eyebrow-size);
+  line-height: var(--type-eyebrow-line);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.brandText {
+  display: grid;
+  min-width: 0;
+}
+
+.product {
+  font-size: var(--type-brand-size);
+  line-height: var(--type-brand-line);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.tenant {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+.newTask {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: var(--density-control-height);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-default);
+  color: var(--color-text-on-accent);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.newTask:hover {
+  background: var(--color-accent-hover);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--density-control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.search:hover {
+  border-color: var(--color-border-default);
+}
+
+.rail:not(.expanded) .search {
+  justify-content: center;
+  width: var(--density-control-height);
+  padding: 0;
+}
+
+.kbd {
+  margin-left: auto;
+  font-family: var(--font-family-sans);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.list {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.item:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.item[aria-current='page'] {
+  background: var(--color-bg-selected);
+  color: var(--color-accent-text);
+  font-weight: var(--weight-semibold);
+}
+
+/* Apps and tasks scroll together under the brand and New task. */
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-1) var(--space-2) var(--space-3);
+  overflow: hidden auto;
+}
+
+.rail:not(.expanded) .scroll {
+  align-items: center;
+}
+
+.group {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.groupTitle {
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--type-overline-size);
+  line-height: var(--type-overline-line);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tenantFoot {
+  margin: 0;
+  padding: var(--space-3) var(--space-3) 0;
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.icon {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+}
+
+.tasksEmpty {
+  padding: 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.taskList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-1);
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  overflow: hidden auto;
+  list-style: none;
+}
+
+.task {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+
+.task:hover,
+.task[aria-current='page'] {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.taskIcon {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 16px;
+  color: var(--color-text-muted);
+}
+
+.taskIcon.needs_you {
+  color: var(--color-status-warning-text);
+}
+
+.taskIcon.running {
+  color: var(--color-accent-text);
+}
+
+.dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-full);
+  background: var(--color-border-default);
+}
+
+.taskTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.allTasks {
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  text-decoration: none;
+}
+
+.allTasks:hover {
+  color: var(--color-text-primary);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.rail:not(.expanded) .foot {
+  justify-content: center;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}

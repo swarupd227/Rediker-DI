@@ -1,0 +1,44 @@
+.thread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-7);
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 var(--space-7) var(--space-6);
+  outline: none;
+}
+
+.head {
+  position: sticky;
+  z-index: var(--z-sticky);
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 56px;
+  background: linear-gradient(to bottom, var(--color-bg-app) 80%, transparent);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-family-serif);
+  font-size: var(--type-h2-size);
+  line-height: var(--type-h2-line);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  /* The header's breadcrumb carries the title at every width; this one keeps the Progress button's
+     place, and screen readers get the title from the log's label. */
+  visibility: hidden;
+}
+
+@media (width < 768px) {
+  .thread {
+    padding: 0 var(--space-4) var(--space-5);
+  }
+}

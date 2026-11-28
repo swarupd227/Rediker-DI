@@ -1,0 +1,170 @@
+.frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--density-gap);
+  min-width: 0;
+  padding: var(--density-block-padding);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+}
+
+.prose {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.approval {
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--color-border-default);
+}
+
+/* The tools sit beside the title while it keeps a readable width; on a phone, where six buttons
+   would squeeze it to a word a line, they move to their own row under it. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.titles {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.subtitle {
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  color: var(--color-text-muted);
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: calc(var(--space-1) * -1);
+  margin-right: calc(var(--space-2) * -1);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.body {
+  min-width: 0;
+}
+
+.stale {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-status-warning-subtle);
+  color: var(--color-status-warning-text);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.progress {
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  color: var(--color-text-muted);
+}
+
+.writing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  color: var(--color-text-muted);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent-default);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.prose .footer {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.approval .footer {
+  margin: 0 var(--density-block-padding) var(--density-block-padding);
+}
+
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* In a narrow tile a long source name shortens with an ellipsis rather than spilling out. */
+.sources > li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.freshness {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  border-radius: var(--radius-sm);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.dq {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  color: var(--color-status-warning-text);
+}
+
+.renderError {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-status-danger-text);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}

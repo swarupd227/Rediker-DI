@@ -1,0 +1,571 @@
+# Rediker DI — K-12 semantic model (stock). Every figure DI shows is one of these metrics, computed by
+# the compiler from the SQL fragments below; agents and people choose metrics, never SQL.
+# A school overrides labels, synonyms and settings in schools/<tenant>.yaml.
+version: 1.0.0
+
+settings:
+  chronic_absence_pct:
+    type: integer
+    default: 10
+    description: A student is chronically absent when absent this percent of school days or more (the common US definition).
+  at_risk_absence_pct:
+    type: integer
+    default: 5
+    description: A student is at risk of chronic absence when absent this percent of school days or more, but under the chronic threshold.
+  repeat_incident_threshold:
+    type: integer
+    default: 3
+    description: A student with this many incidents or more in a school year is a repeat referral.
+
+sources:
+  # One row per student per school year, with their attendance, behaviour and contact rollups.
+  student_year:
+    table: k12f_enrollment
+    alias: e
+    joins:
+      - LEFT JOIN k12f_attendance_summary AS a ON a.enrollment_id = e.enrollment_id
+      - LEFT JOIN k12f_behavior_summary AS b ON b.enrollment_id = e.enrollment_id
+      - LEFT JOIN k12f_contact_summary AS c ON c.enrollment_id = e.enrollment_id
+    year_column: e.school_year
+    purview_column: e.grade_level
+    student_column: e.enrollment_id
+    lineage: [Student, Gradelevel, APYear, OfficeDailyAttendance, Attendancecode, MasterCalendar, Incidents, StudentContact, Contact]
+  # One row per attendance exception (absent, half day, tardy...). Non-member days are not attendance.
+  attendance:
+    table: k12f_attendance
+    alias: x
+    joins:
+      - JOIN k12f_enrollment AS e ON e.enrollment_id = x.enrollment_id
+    filters:
+      - x.category <> 'non_member'
+    year_column: e.school_year
+    purview_column: e.grade_level
+    student_column: e.enrollment_id
+    lineage: [OfficeDailyAttendance, Attendancecode, MasterCalendar, Student]
+  incident:
+    table: k12f_incident
+    alias: i
+    joins:
+      - JOIN k12f_enrollment AS e ON e.enrollment_id = i.enrollment_id
+    year_column: e.school_year
+    purview_column: e.grade_level
+    student_column: e.enrollment_id
+    lineage: [Incidents, IncidentInfractions, InfractionList, Student]
+  incident_action:
+    table: k12f_incident_action
+    alias: x
+    joins:
+      - JOIN k12f_enrollment AS e ON e.enrollment_id = x.enrollment_id
+    year_column: e.school_year
+    purview_column: e.grade_level
+    student_column: e.enrollment_id
+    lineage: [IncidentActions, ActionList, Incidents, Student]
+  section:
+    table: k12f_section
+    alias: s
+    joins:
+      - JOIN k12_year AS y ON y.year_id = s.year_id
+    year_column: y.name
+    lineage: [Section, Course, Department, Staff, SectionStudent]
+  mark:
+    table: k12f_mark
+    alias: m
+    joins:
+      - JOIN k12f_enrollment AS e ON e.enrollment_id = m.enrollment_id
+    year_column: e.school_year
+    purview_column: e.grade_level
+    student_column: e.enrollment_id
+    lineage: [APCloudMarkingPeriodGrades, GradeTable, Markingperiod, Section, Course]
+
+dimensions:
+  school_year:
+    label: School year
+    description: The school year, such as 2026-27. Without one, answers are for the current year.
+    synonyms: [year, school year, academic year, session]
+    exprs: { student_year: e.school_year, attendance: e.school_year, incident: e.school_year, incident_action: e.school_year, section: y.name, mark: e.school_year }
+    values_sql: SELECT school_year FROM k12f_enrollment GROUP BY school_year ORDER BY MIN(year_sort)
+  grade_level:
+    label: Grade level
+    description: The student's grade in that school year.
+    synonyms: [grade, grades, grade level, class level, year group]
+    exprs: { student_year: e.grade_level, attendance: e.grade_level, incident: e.grade_level, incident_action: e.grade_level, mark: e.grade_level }
+    values_sql: SELECT grade_level FROM k12f_enrollment GROUP BY grade_level ORDER BY MIN(grade_sort)
+  gender:
+    label: Gender
+    description: Gender as recorded in AdminPlus.
+    synonyms: [boys, girls, male, female, sex]
+    exprs: { student_year: e.gender, attendance: e.gender, incident: e.gender, incident_action: e.gender, mark: e.gender }
+    values: [Female, Male, Not recorded]
+  homeroom:
+    label: Homeroom
+    description: The student's homeroom.
+    synonyms: [homeroom, home room, form, advisory]
+    exprs: { student_year: e.homeroom, attendance: e.homeroom, incident: e.homeroom, incident_action: e.homeroom, mark: e.homeroom }
+    values_sql: SELECT DISTINCT homeroom FROM k12f_enrollment ORDER BY homeroom
+  home_language:
+    label: Home language
+    description: The student's language as recorded.
+    synonyms: [language, home language, primary language]
+    exprs: { student_year: e.home_language }
+    values_sql: SELECT DISTINCT home_language FROM k12f_enrollment ORDER BY home_language
+  new_or_returning:
+    label: New or returning
+    description: New students had no enrolment in an earlier year; the first year on record cannot tell.
+    synonyms: [new students, returning students, new or returning, first year]
+    exprs: { student_year: "CASE WHEN e.is_first_year_on_record THEN 'First year on record' WHEN e.is_new THEN 'New' ELSE 'Returning' END" }
+    values: [New, Returning, First year on record]
+  attendance_code:
+    label: Attendance code
+    description: The attendance code, such as ABSENCE EX or TARDY UN.
+    synonyms: [attendance code, absence code, code, reason]
+    exprs: { attendance: x.code_description }
+    values_sql: SELECT DISTINCT code_description FROM k12f_attendance WHERE category <> 'non_member' ORDER BY code_description
+  attendance_type:
+    label: Attendance type
+    description: Full-day absence, half-day absence, tardy, dismissal or school activity.
+    synonyms: [type of absence, tardy or absent]
+    exprs: { attendance: "CASE x.category WHEN 'absence' THEN 'Full-day absence' WHEN 'half_day_absence' THEN 'Half-day absence' WHEN 'tardy' THEN 'Tardy' WHEN 'dismissal' THEN 'Early dismissal' WHEN 'school_activity' THEN 'School activity' ELSE 'Other' END" }
+    values: [Full-day absence, Half-day absence, Tardy, Early dismissal, School activity, Other]
+  excused:
+    label: Excused or unexcused
+    description: Whether the absence or tardy was excused, from its attendance code.
+    synonyms: [excused, unexcused, authorised, unauthorised]
+    exprs: { attendance: x.excused }
+    values: [Excused, Unexcused, Not specified]
+  month:
+    label: Month
+    description: Calendar month, as YYYY-MM.
+    synonyms: [month, monthly, by month]
+    exprs: { attendance: x.month_key, incident: i.month_key }
+    values_sql: SELECT month_key FROM k12f_attendance UNION SELECT month_key FROM k12f_incident ORDER BY 1
+  infraction:
+    label: Infraction
+    description: What the incident was, such as Fighting or Dress code violations.
+    synonyms: [infraction, offense, offence, violation, behaviour type, behavior type, reason]
+    exprs: { incident: i.infraction }
+    values_sql: SELECT DISTINCT infraction FROM k12f_incident ORDER BY infraction
+  action_type:
+    label: Action type
+    description: Detention, internal or external suspension, expulsion or other.
+    synonyms: [consequence type, sanction type]
+    exprs: { incident_action: x.action_type }
+    values: [Detention, Internal suspension, External suspension, Expulsion, Other]
+  action:
+    label: Action
+    description: The consequence given, such as Detention for 1 hour.
+    synonyms: [action, consequence, sanction, penalty]
+    exprs: { incident_action: x.action }
+    values_sql: SELECT DISTINCT action FROM k12f_incident_action ORDER BY action
+  course:
+    label: Course
+    description: The course a section teaches.
+    synonyms: [course, subject, class]
+    exprs: { section: s.course, mark: m.course }
+    values_sql: SELECT DISTINCT course FROM k12f_section ORDER BY course
+  department:
+    label: Department
+    description: The course's department.
+    synonyms: [department, faculty, subject area]
+    exprs: { section: s.department, mark: m.department }
+    values_sql: SELECT DISTINCT department FROM k12f_section ORDER BY department
+  teacher:
+    label: Teacher
+    description: The section's teacher.
+    synonyms: [teacher, staff member, instructor, faculty member]
+    exprs: { section: s.teacher, mark: m.teacher }
+    values_sql: SELECT DISTINCT teacher FROM k12f_section ORDER BY teacher
+  term:
+    label: Marking period
+    description: The marking period, exam or final grade a mark is for.
+    synonyms: [term, marking period, quarter, semester, report card]
+    exprs: { mark: m.term }
+    values_sql: SELECT DISTINCT term FROM k12f_mark ORDER BY term
+
+measures:
+  enrolled: { unit: count, exprs: { student_year: "SUM(e.is_active = 1)" } }
+  new_enrolled: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND e.is_new AND NOT e.is_first_year_on_record)" } }
+  withdrawn: { unit: count, exprs: { student_year: "SUM(e.is_active = 0 OR e.withdrawal_date IS NOT NULL)" } }
+  returned_next_year: { unit: count, exprs: { student_year: "SUM(e.returns_next_year AND NOT e.is_last_year_on_record)" } }
+  retention_base: { unit: count, exprs: { student_year: "SUM(NOT e.is_last_year_on_record)" } }
+  absence_days: { unit: days, exprs: { student_year: "SUM(CASE WHEN e.is_active = 1 THEN a.absence_days ELSE 0 END)", attendance: "SUM(x.absence_days)" } }
+  unexcused_absence_days: { unit: days, exprs: { student_year: "SUM(CASE WHEN e.is_active = 1 THEN a.unexcused_absence_days ELSE 0 END)", attendance: "SUM(CASE WHEN x.excused = 'Unexcused' THEN x.absence_days ELSE 0 END)" } }
+  present_days_proxy: { unit: days, exprs: { student_year: "SUM(CASE WHEN e.is_active = 1 THEN a.school_days - a.absence_days ELSE 0 END)" } }
+  possible_days: { unit: days, exprs: { student_year: "SUM(CASE WHEN e.is_active = 1 THEN a.school_days ELSE 0 END)" } }
+  tardies: { unit: count, exprs: { student_year: "SUM(CASE WHEN e.is_active = 1 THEN a.tardies ELSE 0 END)", attendance: "SUM(x.is_tardy)" } }
+  attendance_records: { unit: count, exprs: { attendance: "COUNT(*)" } }
+  chronic_absent: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND a.absence_pct >= {{setting.chronic_absence_pct}})" } }
+  at_risk_absent: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND a.absence_pct >= {{setting.at_risk_absence_pct}} AND a.absence_pct < {{setting.chronic_absence_pct}})" } }
+  watch_list: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND a.absence_pct >= {{setting.at_risk_absence_pct}} AND a.absence_pct < {{setting.chronic_absence_pct}} AND b.incidents >= {{setting.repeat_incident_threshold}})" } }
+  incidents: { unit: count, exprs: { student_year: "SUM(b.incidents)", incident: "COUNT(DISTINCT i.incident_id)" } }
+  students_with_incident: { unit: count, exprs: { student_year: "SUM(b.incidents > 0)", incident: "COUNT(DISTINCT i.enrollment_id)" } }
+  repeat_referrals: { unit: count, exprs: { student_year: "SUM(b.incidents >= {{setting.repeat_incident_threshold}})" } }
+  suspension_actions: { unit: count, exprs: { incident_action: "SUM(x.action_type IN ('Internal suspension', 'External suspension'))" } }
+  detention_actions: { unit: count, exprs: { incident_action: "SUM(x.action_type = 'Detention')" } }
+  actions_taken: { unit: count, exprs: { incident_action: "COUNT(*)" } }
+  students_suspended: { unit: count, exprs: { student_year: "SUM(b.suspensions > 0)" } }
+  early_warning: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND a.absence_pct >= {{setting.chronic_absence_pct}} AND b.incidents >= {{setting.repeat_incident_threshold}})" } }
+  sections_taught: { unit: count, exprs: { section: "SUM(s.enrolled > 0)" } }
+  seats_filled: { unit: count, exprs: { section: "SUM(s.enrolled)" } }
+  courses_offered: { unit: count, exprs: { section: "COUNT(DISTINCT CASE WHEN s.enrolled > 0 THEN s.course END)" } }
+  teachers_with_sections: { unit: count, exprs: { section: "COUNT(DISTINCT CASE WHEN s.enrolled > 0 THEN s.staff_id END)" } }
+  over_capacity: { unit: count, exprs: { section: "SUM(s.capacity > 0 AND s.enrolled > s.capacity)" } }
+  no_emergency_contact: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND COALESCE(c.emergency_contacts, 0) = 0)" } }
+  no_guardian_email: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND COALESCE(c.contacts_with_email, 0) = 0)" } }
+  no_contacts: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND COALESCE(c.contacts, 0) = 0)" } }
+  graded_marks: { unit: count, exprs: { mark: "COUNT(*)" } }
+
+metrics:
+  # ---- enrolment -------------------------------------------------------------------------------
+  enrolled_students:
+    label: Enrolled students
+    type: simple
+    measure: enrolled
+    format: count
+    description: Students actively enrolled in the school year, each counted once.
+    synonyms: [students, enrolment, enrollment, headcount, how many students, student count, roll, census]
+    owner: Registrar
+    dimensions_allowed: [school_year, grade_level, gender, homeroom, home_language, new_or_returning]
+    students_where: e.is_active = 1
+  new_students:
+    label: New students
+    type: simple
+    measure: new_enrolled
+    format: count
+    description: Enrolled students with no enrolment in any earlier school year. The first year on record has no earlier year to compare, so it shows none.
+    synonyms: [new students, new enrolments, new admissions, newly enrolled, new intake]
+    owner: Registrar
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [new, intake, admission]
+    students_where: e.is_active = 1 AND e.is_new AND NOT e.is_first_year_on_record
+  withdrawn_students:
+    label: Withdrawn students
+    type: simple
+    measure: withdrawn
+    format: count
+    description: Students marked inactive or given a withdrawal date in the school year.
+    synonyms: [withdrawals, withdrawn, withdrew, students withdrew, left the school, leavers, dropped out]
+    owner: Registrar
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [withdr, left, leaver, drop]
+    students_where: e.is_active = 0 OR e.withdrawal_date IS NOT NULL
+  retention_rate:
+    label: Re-enrolment rate
+    type: ratio
+    numerator: returned_next_year
+    denominator: retention_base
+    format: percent_1
+    description: Share of the year's students who enrolled again the following school year (including graduating seniors, who cannot). The latest year has no following year yet and is left out.
+    synonyms: [retention, retention rate, re-enrolment, re-enrollment, returning next year, re-enrol]
+    owner: Head of School
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [retention, re-enrol, reenrol, re-enroll, reenroll, return, retain]
+    # The current year has no following year yet, so "the re-enrolment rate" means last year's.
+    default_year: previous
+  # ---- attendance ------------------------------------------------------------------------------
+  attendance_rate:
+    label: Attendance rate
+    type: ratio
+    numerator: present_days_proxy
+    denominator: possible_days
+    format: percent_1
+    description: Share of possible school days students attended. Half-day absences count as half a day; tardies count as present.
+    basis: Average daily attendance divided by average daily membership, from exception-based daily attendance.
+    synonyms: [attendance rate, attendance, ADA, average daily attendance, attendance percentage, present]
+    owner: Attendance Office
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [attend, ada, present]
+  absence_rate:
+    label: Absence rate
+    type: ratio
+    numerator: absence_days
+    denominator: possible_days
+    format: percent_1
+    description: Days absent as a share of possible school days. Half-day absences count as half a day.
+    synonyms: [absence rate, absenteeism, absent rate, percent absent]
+    owner: Attendance Office
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [absen, absent]
+  days_absent:
+    label: Days absent
+    type: simple
+    measure: absence_days
+    format: days
+    description: Total days of absence (full days plus half days counted as half), excluding non-member days.
+    synonyms: [days absent, absences, absence days, missed days, days missed]
+    owner: Attendance Office
+    dimensions_allowed: [school_year, grade_level, gender, homeroom, month, attendance_code, attendance_type, excused]
+    requires_any: [absen, absent, missed]
+  unexcused_days_absent:
+    label: Unexcused days absent
+    type: simple
+    measure: unexcused_absence_days
+    format: days
+    description: Days of absence whose code is unexcused (AU, HU).
+    synonyms: [unexcused absences, unauthorised absences, unexcused days, truancy]
+    owner: Attendance Office
+    dimensions_allowed: [school_year, grade_level, gender, homeroom, month]
+    requires_any: [unexcused, unauthori, truan]
+  tardies:
+    label: Tardies
+    type: simple
+    measure: tardies
+    format: count
+    description: Late arrivals recorded (codes T, TE, TU).
+    synonyms: [tardies, tardy, late, lates, late arrivals, lateness]
+    owner: Attendance Office
+    dimensions_allowed: [school_year, grade_level, gender, homeroom, month, excused, attendance_code]
+    requires_any: [tard, late]
+  attendance_exceptions:
+    label: Attendance records
+    type: simple
+    measure: attendance_records
+    format: count
+    description: Daily attendance exceptions recorded (absences, half days, tardies, dismissals, activities), excluding non-member days.
+    synonyms: [attendance records, attendance entries, attendance codes, attendance exceptions]
+    owner: Attendance Office
+    dimensions_allowed: [school_year, grade_level, gender, homeroom, month, attendance_code, attendance_type, excused]
+    requires_any: [record, entr, code, exception]
+  chronically_absent_students:
+    label: Chronically absent students
+    type: simple
+    measure: chronic_absent
+    format: count
+    description: Enrolled students absent 10% or more of the year's school days.
+    basis: The US Department of Education definition of chronic absenteeism (missing 10% or more of school days).
+    synonyms: [chronically absent, chronic absence, chronic absenteeism, persistent absence, frequently absent, chronic absentees]
+    owner: Attendance Office
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [chronic, persistent, frequent]
+    students_where: e.is_active = 1 AND a.absence_pct >= {{setting.chronic_absence_pct}}
+  at_risk_of_chronic_absence:
+    label: Students at risk of chronic absence
+    type: simple
+    measure: at_risk_absent
+    format: count
+    description: Enrolled students absent 5% or more of school days but under the 10% that makes absence chronic. These are the students to reach before absence becomes chronic.
+    synonyms: [at risk of chronic absence, approaching chronic absence, nearly chronic, absence watch list, missing school]
+    owner: Attendance Office
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [risk of chronic, at risk of, approach, nearly, almost]
+    students_where: e.is_active = 1 AND a.absence_pct >= {{setting.at_risk_absence_pct}} AND a.absence_pct < {{setting.chronic_absence_pct}}
+  chronic_absence_rate:
+    label: Chronic absence rate
+    type: ratio
+    numerator: chronic_absent
+    denominator: enrolled
+    format: percent_1
+    description: Share of enrolled students who are chronically absent (absent 10% or more of school days).
+    synonyms: [chronic absence rate, chronic absenteeism rate, percent chronically absent, share chronically absent]
+    owner: Attendance Office
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [chronic, persistent]
+  # ---- behaviour -------------------------------------------------------------------------------
+  incidents:
+    label: Discipline incidents
+    type: simple
+    measure: incidents
+    format: count
+    description: Discipline incidents recorded, each counted once (copies carried into later years are removed). An incident naming two infractions counts once in the total and once under each infraction.
+    synonyms: [incidents, discipline incidents, referrals, behaviour incidents, behavior incidents, discipline, write-ups, infractions]
+    owner: Dean of Students
+    dimensions_allowed: [school_year, grade_level, gender, homeroom, month, infraction]
+    requires_any: [incident, disciplin, referral, behavio, write, infraction, offen, fight, dress code, cheat, graffiti, swear, spit, disrupt, disrespect, tard]
+    caveat: Most incidents in this school's data share one date (13 May 2025), so trends by month are not meaningful.
+  students_with_incidents:
+    label: Students with incidents
+    type: simple
+    measure: students_with_incident
+    format: count
+    description: Students with at least one discipline incident in the school year.
+    synonyms: [students with incidents, students referred, students with referrals, students disciplined]
+    owner: Dean of Students
+    dimensions_allowed: [school_year, grade_level, gender, homeroom, month, infraction]
+    requires_any: [incident, referr, disciplin, behavio]
+    students_where: b.incidents > 0
+  incident_rate:
+    label: Incidents per 100 students
+    type: ratio
+    numerator: incidents
+    denominator: enrolled
+    scale: per_100
+    format: decimal
+    description: Discipline incidents for every hundred enrolled students.
+    synonyms: [incident rate, incidents per student, referral rate, discipline rate]
+    owner: Dean of Students
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [rate, per]
+  repeat_referral_students:
+    label: Students with 3 or more incidents
+    type: simple
+    measure: repeat_referrals
+    format: count
+    description: Students with three or more discipline incidents in the school year.
+    synonyms: [repeat offenders, repeat referrals, frequent flyers, multiple incidents, three or more incidents]
+    owner: Dean of Students
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [repeat, multiple, frequent, three or more, 3 or more, more than]
+    students_where: b.incidents >= {{setting.repeat_incident_threshold}}
+  suspensions:
+    label: Suspensions
+    type: simple
+    measure: suspension_actions
+    format: count
+    description: Internal and external suspensions given as incident actions.
+    synonyms: [suspensions, suspended, ISS, OSS, in-school suspension, out-of-school suspension]
+    owner: Dean of Students
+    dimensions_allowed: [school_year, grade_level, gender, homeroom, action]
+    requires_any: [suspen, iss, oss]
+  detentions:
+    label: Detentions
+    type: simple
+    measure: detention_actions
+    format: count
+    description: Detentions given as incident actions.
+    synonyms: [detentions, detention]
+    owner: Dean of Students
+    dimensions_allowed: [school_year, grade_level, gender, homeroom, action]
+    requires_any: [detention]
+  actions_taken:
+    label: Actions taken
+    type: simple
+    measure: actions_taken
+    format: count
+    description: Consequences given for incidents (detentions, suspensions and others).
+    synonyms: [actions, consequences, sanctions, penalties, actions taken]
+    owner: Dean of Students
+    dimensions_allowed: [school_year, grade_level, gender, homeroom, action, action_type]
+    requires_any: [action, consequence, sanction, penalt]
+  students_suspended:
+    label: Students suspended
+    type: simple
+    measure: students_suspended
+    format: count
+    description: Students with at least one incident that led to an internal or external suspension.
+    synonyms: [students suspended, suspended students]
+    owner: Dean of Students
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [suspen]
+    students_where: b.suspensions > 0
+  # ---- early warning ---------------------------------------------------------------------------
+  early_warning_students:
+    label: Early-warning students
+    type: simple
+    measure: early_warning
+    format: count
+    description: Enrolled students who are both chronically absent and have three or more discipline incidents this year. Course performance is not included because this school's report-card grades are not recorded.
+    basis: The attendance and behaviour signals of the ABC (Attendance, Behavior, Course performance) early-warning model.
+    synonyms: [early warning, at risk, at-risk students, students at risk, abc, early warning indicator, watch list, struggling students]
+    owner: Head of School
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [warning, risk, abc, watch, struggl]
+    students_where: e.is_active = 1 AND a.absence_pct >= {{setting.chronic_absence_pct}} AND b.incidents >= {{setting.repeat_incident_threshold}}
+  watch_list_students:
+    label: Watch-list students
+    type: simple
+    measure: watch_list
+    format: count
+    description: Enrolled students at risk of chronic absence (absent 5% to under 10% of school days) who also have three or more discipline incidents this year. One step before the early-warning list.
+    synonyms: [watch list, watchlist, students to watch, emerging risk]
+    owner: Head of School
+    dimensions_allowed: [school_year, grade_level, gender, homeroom]
+    requires_any: [watch, emerging]
+    students_where: e.is_active = 1 AND a.absence_pct >= {{setting.at_risk_absence_pct}} AND a.absence_pct < {{setting.chronic_absence_pct}} AND b.incidents >= {{setting.repeat_incident_threshold}}
+  # ---- curriculum ------------------------------------------------------------------------------
+  sections:
+    label: Sections taught
+    type: simple
+    measure: sections_taught
+    format: count
+    description: Class sections with at least one student on the roster.
+    synonyms: [sections, classes, class sections, periods taught]
+    owner: Scheduling Office
+    dimensions_allowed: [school_year, course, department, teacher]
+    requires_any: [section, class]
+  average_class_size:
+    label: Average class size
+    type: ratio
+    numerator: seats_filled
+    denominator: sections_taught
+    scale: plain
+    format: decimal
+    description: Students on a roster per section taught.
+    synonyms: [class size, average class size, students per class, section size]
+    owner: Scheduling Office
+    dimensions_allowed: [school_year, course, department, teacher]
+    requires_any: [size, per class, per section]
+  courses_offered:
+    label: Courses offered
+    type: simple
+    measure: courses_offered
+    format: count
+    description: Courses with at least one section that has students.
+    synonyms: [courses, courses offered, subjects offered, course catalog]
+    owner: Scheduling Office
+    dimensions_allowed: [school_year, department]
+    requires_any: [course, subject]
+  teachers:
+    label: Teachers with sections
+    type: simple
+    measure: teachers_with_sections
+    format: count
+    description: Staff members teaching at least one section with students.
+    synonyms: [teachers, faculty, teaching staff, instructors]
+    owner: Scheduling Office
+    dimensions_allowed: [school_year, department]
+    requires_any: [teacher, faculty, instructor, staff]
+  over_capacity_sections:
+    label: Sections over capacity
+    type: simple
+    measure: over_capacity
+    format: count
+    description: Sections with more students on the roster than their set capacity.
+    synonyms: [over capacity, overfull classes, oversized sections, overcrowded classes]
+    owner: Scheduling Office
+    dimensions_allowed: [school_year, course, department, teacher]
+    requires_any: [capacity, overfull, oversize, overcrowd, full]
+  # ---- family contacts -------------------------------------------------------------------------
+  students_without_emergency_contact:
+    label: Students without an emergency contact
+    type: simple
+    measure: no_emergency_contact
+    format: count
+    description: Enrolled students with no contact marked as an emergency contact.
+    synonyms: [no emergency contact, missing emergency contact, without emergency contact]
+    owner: Registrar
+    dimensions_allowed: [school_year, grade_level, homeroom]
+    requires_any: [emergency]
+    students_where: e.is_active = 1 AND COALESCE(c.emergency_contacts, 0) = 0
+  students_without_guardian_email:
+    label: Students without a guardian e-mail
+    type: simple
+    measure: no_guardian_email
+    format: count
+    description: Enrolled students none of whose contacts has an e-mail address on file.
+    synonyms: [no guardian email, missing parent email, no parent email, cannot email parents]
+    owner: Registrar
+    dimensions_allowed: [school_year, grade_level, homeroom]
+    requires_any: [email, e-mail]
+    students_where: e.is_active = 1 AND COALESCE(c.contacts_with_email, 0) = 0
+  students_without_contacts:
+    label: Students with no contacts
+    type: simple
+    measure: no_contacts
+    format: count
+    description: Enrolled students with no parent, guardian or other contact on file.
+    synonyms: [no contacts, no guardian, no parent on file, missing contacts]
+    owner: Registrar
+    dimensions_allowed: [school_year, grade_level, homeroom]
+    requires_any: [contact, guardian, parent]
+    students_where: e.is_active = 1 AND COALESCE(c.contacts, 0) = 0
+  # ---- academics -------------------------------------------------------------------------------
+  graded_marks:
+    label: Report-card marks recorded
+    type: simple
+    measure: graded_marks
+    format: count
+    description: Report-card marks that carry a grade.
+    synonyms: [marks, report card grades, gpa, grade point average, failing, honor roll, class rank, academic performance]
+    owner: Academic Office
+    dimensions_allowed: [school_year, grade_level, term, course, department, teacher]
+    requires_any: [mark, gpa, fail, honor, honour, report card, rank, academic, graded, grade point]
+    caveat: This school's report cards are almost empty (about 85 graded marks a year out of tens of thousands of slots), so grade and GPA questions cannot be answered from its data yet.

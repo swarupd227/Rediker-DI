@@ -1,0 +1,9 @@
+# Murthy's Academy (Rediker demo school MURTHYSACADEMY_FanthomDemo): the school's own words.
+tenant: murthys_academy
+stock_version: 1.0.0
+revision: 1
+school_name: Murthy's Academy
+synonyms:
+  homeroom: [section, division]
+labels: {}
+settings: {}

@@ -1,0 +1,129 @@
+.wrap {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.more {
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  color: var(--color-text-muted);
+}
+
+.search {
+  max-width: 320px;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.tools > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+.tools > :only-child {
+  margin-left: auto;
+}
+
+/* About twelve rows before the grid scrolls inside itself. */
+.fixed {
+  height: 520px;
+}
+
+/* On a phone the grid leaves room above and below it, so the page still scrolls past it. */
+@media (width < 768px) {
+  .fixed {
+    height: min(520px, 60dvh);
+  }
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+
+.cardTitle {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.pairs {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.pair {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.pair dt {
+  color: var(--color-text-muted);
+}
+
+.pair dd {
+  margin: 0;
+  color: var(--color-text-primary);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.listActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.cardOpen {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-default);
+  text-underline-offset: 2px;
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.cardAction {
+  color: var(--color-accent-text);
+  font-size: var(--type-caption-size);
+  font-weight: var(--weight-medium);
+}
+
+/* The space a grid takes while its code loads. */
+.loading {
+  min-height: 120px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+
+.fixed > .loading {
+  height: 100%;
+}

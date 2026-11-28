@@ -1,0 +1,24 @@
+{
+  "name": "@rdi/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
+    "start": "tsx --env-file-if-exists=../../.env src/main.ts",
+    "eval": "tsx --env-file-if-exists=../../.env src/evals/run.ts"
+  },
+  "dependencies": {
+    "@rdi/agents": "0.1.0",
+    "@rdi/block-schemas": "0.1.0",
+    "@rdi/semantic": "0.1.0",
+    "@rdi/warehouse": "0.1.0",
+    "ws": "^8.22.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
+  }
+}

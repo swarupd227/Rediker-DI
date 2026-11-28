@@ -1,0 +1,21 @@
+# Local warehouse for Rediker DI: MySQL 8.4, the same engine DI Next runs on (and Azure Database for MySQL).
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: rediker-di-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: rdi_local_root
+      MYSQL_USER: rdi
+      MYSQL_PASSWORD: rdi_local
+    ports:
+      - '3309:3306'
+    volumes:
+      - rediker-di-mysql:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost', '-prdi_local_root']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  rediker-di-mysql:
