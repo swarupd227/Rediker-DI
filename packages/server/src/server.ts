@@ -2,7 +2,7 @@
 // Concierge, Student 360 and module views. Conversations are kept in the app schema when a ThreadStore
 // is given (they then survive restarts and deploys), otherwise in memory.
 import { randomBytes } from 'node:crypto';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -10,6 +10,7 @@ import type { AppId, AuditLogPage, AuditRunTrace, ClientMessage, HomeBriefing, S
 import { AiConnection, AuditLog, Concierge, k12Home, k12View, searchStudents, student360, StudentNotFound, type K12ViewId, type RunSink } from '@rdi/agents';
 import type { SemanticService } from '@rdi/semantic';
 import type { Pool } from '@rdi/warehouse';
+import { fileSender, sendBody } from './compress.ts';
 import { demoGate } from './gate.ts';
 import { DEFAULT_PERSONA, isPersona, PERSONAS, type PersonaDef } from './personas.ts';
 import type { ThreadStore } from './threads.ts';
@@ -175,8 +176,7 @@ export async function startServer(deps: ServerDeps) {
       res.end();
       return;
     }
-    res.writeHead(status, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(body));
+    sendBody(res, status, 'application/json', JSON.stringify(body));
   };
   const readBody = async <T>(req: IncomingMessage): Promise<T> => {
     const chunks: Buffer[] = [];
@@ -423,7 +423,7 @@ export async function startServer(deps: ServerDeps) {
     emit(r.threadId, { type: 'run.cancelled', runId, completedSteps: [] } as Emit);
   };
 
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, perMessageDeflate: { threshold: 1024 } });
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', `http://localhost:${port}`);
     const ticket = url.searchParams.get('ticket') ?? '';
@@ -493,6 +493,8 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
 /** Serves the built shell; unknown paths get index.html so deep links work. */
 function staticFiles(dir: string) {
   const root = resolve(dir);
+  const sender = fileSender();
+  sender.warm(root);
   return (path: string, res: ServerResponse) => {
     let decoded = '/';
     try {
@@ -503,7 +505,6 @@ function staticFiles(dir: string) {
     const target = resolve(join(root, decoded));
     const inside = target.startsWith(root + sep) || target === root;
     const file = inside && existsSync(target) && statSync(target).isFile() ? target : join(root, 'index.html');
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': file.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff' });
-    createReadStream(file).pipe(res);
+    sender.send(res, file, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': file.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff' });
   };
 }
