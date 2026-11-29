@@ -1,5 +1,5 @@
 // Main stream protocol (spec 12.2-12.5). Shared by the client and the mock stream server.
-import type { RiskTier, StreamingEnvelope } from './envelope.ts';
+import type { StreamingEnvelope } from './envelope.ts';
 import type { AppNotification } from './api-types.ts';
 
 export interface JsonPatchOp {
@@ -26,15 +26,6 @@ export type StreamEvent =
   | (Base & { type: 'block.patch'; blockId: string; ops: JsonPatchOp[] })
   | (Base & { type: 'block.end'; blockId: string })
   | (Base & { type: 'tool.progress'; runId: string; blockId: string; step: { id: string; label?: string; agent?: string; state: string; operation?: string; resultSummary?: string; before?: string } })
-  | (Base & { type: 'approval.requested'; approvalId: string; blockId: string; riskTier: RiskTier; expiresAt: string })
-  | (Base & {
-      type: 'approval.resolved';
-      approvalId: string;
-      blockId: string;
-      decision: 'approved' | 'denied' | 'returned' | 'expired';
-      by: string;
-      channel?: 'click' | 'keyboard' | 'voice';
-    })
   | (Base & { type: 'run.completed'; runId: string; summary?: string })
   | (Base & { type: 'run.failed'; runId: string; error: { code: string; userMessage: string; permission?: string; referenceId?: string } })
   | (Base & { type: 'run.cancelled'; runId: string; completedSteps: string[] })
@@ -65,7 +56,7 @@ export type ClientMessage =
 
 /** A context chip sent as a typed reference, never as pasted text (spec 6.7, FE-EXP-050). */
 export interface ContextRef {
-  type: 'member' | 'hierarchy_node' | 'employee' | 'period' | 'report' | 'table' | 'rows' | 'workflow_item' | 'file' | 'block';
+  type: 'student' | 'grade' | 'period' | 'table' | 'rows' | 'block';
   ref: string;
   label: string;
 }
@@ -75,18 +66,4 @@ export interface SendMessageRequest {
   input: { kind: 'text'; text: string };
   inputChannel: 'text' | 'voice';
   context: ContextRef[];
-  slashCommand?: string;
 }
-
-export interface ApprovalDecisionRequest {
-  decision: 'approve' | 'deny' | 'return' | 'edit';
-  channel: 'click' | 'keyboard' | 'voice';
-  typedConfirmation: string | null;
-  note: string | null;
-  editedPlan: null;
-  stepUpToken: string | null;
-  clientContext: { blockVersionSeen: string; previewHash: string };
-}
-
-/** AWAITING_SECOND_APPROVER is not a failure: the requester's approval was taken, and a second person now decides. */
-export type ApprovalErrorCode = 'STEP_UP_REQUIRED' | 'PREVIEW_CHANGED' | 'ALREADY_DECIDED' | 'EXPIRED' | 'CONFIRMATION_MISMATCH' | 'AWAITING_SECOND_APPROVER';

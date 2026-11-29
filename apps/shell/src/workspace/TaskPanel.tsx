@@ -1,9 +1,9 @@
 // Beside a task: the plan as it runs, the work it has produced, and what that work came from.
 // Everything here is read from the thread's stream, so it survives reloads and shared links.
 import { useStore } from 'zustand';
-import { ChevronRight, Hand } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { BlockHostProvider, BlockRenderer, PlanStepsView } from '@rdi/blocks';
-import type { ApprovalData, Block, PlanStepsBlock } from '@rdi/block-schemas';
+import type { Block, PlanStepsBlock } from '@rdi/block-schemas';
 import { useSession } from '../session/SessionProvider.tsx';
 import { useShellBlockHost } from '../shell/useShellBlockHost.ts';
 import { useUi } from '../shell/uiStore.ts';
@@ -20,18 +20,11 @@ export function TaskPanel({ threadId }: { threadId: string }) {
   const blocks = thread.turns.flatMap((t) => (t.kind === 'agent' ? t.blockIds : [])).flatMap((id) => (thread.blocks[id] ? [thread.blocks[id]!] : []));
   const plan = blocks.find((b) => b.envelope.type === 'plan_steps' && b.envelope.output)?.envelope as unknown as PlanStepsBlock | undefined;
   const outputs = blocks.filter((b) => b.envelope.output && b.envelope.type !== 'plan_steps');
-  const waiting = thread.pendingApprovals.map((id) => thread.blocks[id]?.envelope.data as Partial<ApprovalData> | undefined).filter(Boolean);
   const sources = [...new Map(outputs.flatMap((b) => b.envelope.provenance.sources).map((s) => [s.label, s])).values()];
 
   return (
     <BlockHostProvider value={host}>
       <div className={styles.panel}>
-        {waiting.length > 0 && (
-          <p className={styles.waiting} role="status">
-            <Hand size={15} aria-hidden />
-            Waiting for your approval in the conversation
-          </p>
-        )}
         {plan && (
           <section aria-labelledby="task-progress">
             <h3 id="task-progress" className={styles.heading}>

@@ -16,6 +16,23 @@ export interface ViewContext {
 
 const AGENT = 'Rediker DI';
 
+/** Agreement for a count of one in sentences built from figures: "1 student is", "1 incident". */
+export function agree(text: string): string {
+  return text
+    .replace(/\b1 (student|incident|day|section|course|teacher|contact)s\b/g, '1 $1')
+    .replace(/\b(1 [a-z-]+(?: [a-z-]+)?) are\b/g, '$1 is')
+    .replace(/\b(1 [a-z-]+(?: [a-z-]+)?) have\b/g, '$1 has')
+    .replace(/\b1 are\b/g, '1 is')
+    .replace(/\b1 have\b/g, '1 has');
+}
+
+const agreeView = (v: AppView): AppView => ({
+  ...v,
+  lede: agree(v.lede),
+  take: { ...v.take, headline: agree(v.take.headline) },
+  notice: v.notice ? agree(v.notice) : undefined,
+});
+
 class Page {
   readonly results = new Map<string, SemanticResult>();
   constructor(
@@ -74,6 +91,10 @@ class Page {
 }
 
 export async function k12View(id: K12ViewId, svc: SemanticService, ctx: ViewContext, pool: Pool): Promise<AppView> {
+  return agreeView(await buildView(id, svc, ctx, pool));
+}
+
+async function buildView(id: K12ViewId, svc: SemanticService, ctx: ViewContext, pool: Pool): Promise<AppView> {
   const p = new Page(svc, ctx);
   const year = svc.build.currentYear;
   switch (id) {
@@ -91,7 +112,7 @@ export async function k12View(id: K12ViewId, svc: SemanticService, ctx: ViewCont
     }
     case 'attendance': {
       await p.q('now', ['attendance_rate', 'chronically_absent_students', 'at_risk_of_chronic_absence', 'chronic_absence_rate', 'days_absent', 'tardies', 'unexcused_days_absent']);
-      await p.q('grade', ['attendance_rate', 'at_risk_of_chronic_absence', 'chronically_absent_students'], ['grade_level']);
+      await p.q('grade', ['attendance_rate', 'absence_rate', 'at_risk_of_chronic_absence', 'chronically_absent_students'], ['grade_level']);
       await p.q('type', ['days_absent'], ['attendance_type']);
       await p.q('years', ['attendance_rate', 'chronically_absent_students', 'at_risk_of_chronic_absence'], ['school_year']);
       const chronic = p.value('now', 'chronically_absent_students') ?? 0;
@@ -101,7 +122,7 @@ export async function k12View(id: K12ViewId, svc: SemanticService, ctx: ViewCont
       const lowest = [...p.results.get('grade')!.rows].filter((r) => typeof r.attendance_rate === 'number').sort((a, b) => Number(a.attendance_rate) - Number(b.attendance_rate))[0];
       return {
         title: 'Attendance',
-        lede: `Daily attendance for ${year}, from AdminPlus office attendance. Non-member days are not absences; half days count as half. Chronic absence is missing 10% or more of school days; at risk is 5% to under 10%.`,
+        lede: `Daily attendance for ${year}, from AdminPlus office attendance. Days outside membership are not absences; half days count as half. Chronic absence is missing 10% or more of school days; at risk is 5% to under 10%.`,
         take: {
           headline: `Attendance is ${p.fmt('now', 'attendance_rate')} this year. ${chronic > 0 ? `${p.fmt('now', 'chronically_absent_students')} students are chronically absent` : 'No student is chronically absent'}, and ${p.fmt('now', 'at_risk_of_chronic_absence')} ${(p.value('now', 'at_risk_of_chronic_absence') ?? 0) === 1 ? 'is' : 'are'} at risk of it${lowest ? `; grade ${lowest.grade_level} has the lowest attendance at ${formatMetric(Number(lowest.attendance_rate), 'percent_1')}` : ''}.`,
           action: { label: 'See who', ask: chronic > 0 ? 'Which students are chronically absent?' : 'Which students are at risk of chronic absence?' },
@@ -112,11 +133,10 @@ export async function k12View(id: K12ViewId, svc: SemanticService, ctx: ViewCont
           p.tile('now', 'at_risk_of_chronic_absence', 'Which students are at risk of chronic absence?', 'warning'),
           p.tile('now', 'days_absent', 'Days absent by attendance code'),
           p.tile('now', 'tardies', 'Tardies by grade'),
-          p.tile('now', 'unexcused_days_absent', 'Unexcused days absent by month'),
         ],
-        prompts: ['Which homerooms have the lowest attendance?', 'How does attendance compare with last year by grade?', 'Show tardies by month'],
+        prompts: ['Which homerooms have the lowest attendance?', 'How does attendance compare with last year by grade?', 'Unexcused days absent by month'],
         blocks: [
-          p.chart('grade', 'grade_level', 'Attendance rate by grade', 'attendance_rate'),
+          p.chart('grade', 'grade_level', 'Absence rate by grade', 'absence_rate'),
           p.chart('grade', 'grade_level', 'Students at risk of chronic absence by grade', 'at_risk_of_chronic_absence'),
           p.chart('type', 'attendance_type', 'Days absent by type', 'days_absent', 'donut'),
           p.table('years', 'Attendance by school year'),
@@ -138,7 +158,7 @@ export async function k12View(id: K12ViewId, svc: SemanticService, ctx: ViewCont
       return {
         title: 'Behavior',
         lede: `Discipline incidents and the actions taken in ${year}. Copies carried into later years at rollover are counted once.`,
-        take: { headline: `${p.fmt('now', 'incidents')} incidents involving ${p.fmt('now', 'students_with_incidents')} students this year${top ? `; the most common is ${top.name.toLowerCase()} (${top.value})` : ''}.`, action: { label: 'Repeat referrals', ask: 'Which students have three or more incidents?' } },
+        take: { headline: `${p.fmt('now', 'incidents')} incidents involving ${p.fmt('now', 'students_with_incidents')} students this year${top ? `; the most common is ${top.name.toLowerCase()} (${top.value})` : ''}.`, action: { label: 'Repeat incidents', ask: 'Which students have three or more incidents?' } },
         tiles: [
           p.tile('now', 'incidents', 'Incidents by grade'),
           p.tile('now', 'students_with_incidents', 'Students with incidents by grade'),
@@ -255,7 +275,7 @@ async function dataQuality(pool: Pool, svc: SemanticService): Promise<AppView> {
       items: [
         { id: 'marks', title: 'Report-card grades are almost empty', subtitle: `${c(notes.counts.mark)} graded marks out of ${c(counts.marks_total)} grade slots; GPA is set for ${c(counts.gpa_records_with_value)} of ${c(counts.gpa_records)} student-years.`, badge: { label: 'Gap', tone: 'danger' }, why: 'Grade, GPA, failing-course and honor-roll questions are refused rather than answered with zeros.' },
         { id: 'inc', title: 'Discipline is one bulk batch', subtitle: `${c(Number(dated.on_top_day))} of ${c(Number(dated.n))} incidents are dated ${String(dated.top_day).slice(0, 10)}. Exact copies carried into later years at rollover are counted once, and ${c(counts.incidents_undated)} undated incidents were dropped.`, badge: { label: 'Caution', tone: 'warning' }, why: 'Totals are right; trends by month are not meaningful.' },
-        { id: 'att', title: 'Attendance is exception-based and uneven by year', subtitle: 'AdminPlus records only absences, half days, tardies and non-member days. Non-member days (code N) are excluded from absence. 2023-24 is almost all non-member rows.', badge: { label: 'Note', tone: 'info' } },
+        { id: 'att', title: 'Attendance is exception-based and uneven by year', subtitle: 'AdminPlus records only absences, half days, tardies and days outside membership. Those days (code N) are excluded from absence. 2023-24 is almost all code N rows.', badge: { label: 'Note', tone: 'info' } },
         { id: 'cal', title: 'School calendars are incomplete', subtitle: 'School days per year are the calendar days with membership plus any day attendance was taken, so absence rates have a real denominator.', badge: { label: 'Note', tone: 'info' } },
         { id: 'pii', title: 'What DI does not take', subtitle: 'Passwords, photos, addresses, e-mail addresses, phone numbers, medical, IEP and fee fields are never extracted. Only whether a contact has an e-mail or phone is kept.', badge: { label: 'Privacy', tone: 'success' } },
       ],
@@ -332,21 +352,20 @@ export async function k12Home(svc: SemanticService, ctx: ViewContext, who: { fir
     data: {
       layout: 'list',
       items: [
-        { id: 'wl', title: `${p.fmt('now', 'watch_list_students')} students on the watch list`, subtitle: 'Approaching chronic absence and three or more incidents this year', icon: 'alert', link: '/earlywarning', badge: { label: 'Early warning', tone: 'danger' }, why: 'Attendance and behavior warning signs together are the strongest early predictor of disengagement in this data. No student is chronically absent yet; these are the closest.', actions: [{ label: 'Who are they?', link: `/c/new?q=${encodeURIComponent('Which students are on the watch list?')}` }] },
-        { id: 'ar', title: `${p.fmt('now', 'at_risk_of_chronic_absence')} students at risk of chronic absence`, subtitle: 'Absent 5% to under 10% of school days so far', icon: 'alert', link: '/attendance', badge: { label: 'Attendance', tone: 'warning' }, actions: [{ label: 'By grade', link: `/c/new?q=${encodeURIComponent('Students at risk of chronic absence by grade')}` }] },
-        { id: 'ec', title: `${p.fmt('now', 'students_without_emergency_contact')} students without an emergency contact`, subtitle: 'No contact is marked as an emergency contact in AdminPlus', icon: 'alert', link: '/contacts', badge: { label: 'Contacts', tone: 'warning' }, actions: [{ label: 'Who?', link: `/c/new?q=${encodeURIComponent('Which students have no emergency contact?')}` }] },
+        { id: 'wl', title: agree(`${p.fmt('now', 'watch_list_students')} students on the watch list`), subtitle: 'Approaching chronic absence and three or more incidents this year', icon: 'alert', link: '/earlywarning', badge: { label: 'Early warning', tone: 'danger' }, why: 'Attendance and behavior warning signs together are the strongest early predictor of disengagement in this data. No student is chronically absent yet; these are the closest.', actions: [{ label: 'Who are they?', link: `/c/new?q=${encodeURIComponent('Which students are on the watch list?')}` }] },
+        { id: 'ar', title: agree(`${p.fmt('now', 'at_risk_of_chronic_absence')} students at risk of chronic absence`), subtitle: 'Absent 5% to under 10% of school days so far', icon: 'alert', link: '/attendance', badge: { label: 'Attendance', tone: 'warning' }, actions: [{ label: 'By grade', link: `/c/new?q=${encodeURIComponent('Students at risk of chronic absence by grade')}` }] },
+        { id: 'ec', title: agree(`${p.fmt('now', 'students_without_emergency_contact')} students without an emergency contact`), subtitle: 'No contact is marked as an emergency contact in AdminPlus', icon: 'alert', link: '/contacts', badge: { label: 'Contacts', tone: 'warning' }, actions: [{ label: 'Who?', link: `/c/new?q=${encodeURIComponent('Which students have no emergency contact?')}` }] },
       ],
     },
   };
   const att = p.value('now', 'attendance_rate');
   return {
     greeting: `Good ${greetingTime()}, ${who.firstName}`,
-    narrative: `${svc.model.schoolName} has ${p.fmt('now', 'enrolled_students')} students enrolled in ${year}. Attendance is ${formatMetric(att, 'percent_1')}${prev && p.value('prev', 'attendance_rate') !== null ? `, against ${p.fmt('prev', 'attendance_rate')} in ${prev}` : ''}. ${(p.value('now', 'chronically_absent_students') ?? 0) > 0 ? `${p.fmt('now', 'chronically_absent_students')} students are chronically absent` : 'No student is chronically absent'}, and ${p.fmt('now', 'at_risk_of_chronic_absence')} ${(p.value('now', 'at_risk_of_chronic_absence') ?? 0) === 1 ? 'is' : 'are'} at risk of it.`,
+    narrative: agree(`${svc.model.schoolName} has ${p.fmt('now', 'enrolled_students')} students enrolled in ${year}. Attendance is ${formatMetric(att, 'percent_1')}${prev && p.value('prev', 'attendance_rate') !== null ? `, against ${p.fmt('prev', 'attendance_rate')} in ${prev}` : ''}. ${(p.value('now', 'chronically_absent_students') ?? 0) > 0 ? `${p.fmt('now', 'chronically_absent_students')} students are chronically absent` : 'No student is chronically absent'}, and ${p.fmt('now', 'at_risk_of_chronic_absence')} ${(p.value('now', 'at_risk_of_chronic_absence') ?? 0) === 1 ? 'is' : 'are'} at risk of it.`),
     sections: [
-      { id: 'approvals', title: 'Needs you', blocks: [needs] },
-      { id: 'what_changed', title: `${year} at a glance`, blocks: [figures] },
+      { id: 'attention', title: 'Needs attention', blocks: [needs] },
+      { id: 'glance', title: `${year} at a glance`, blocks: [figures] },
     ],
-    tabs: [],
     suggestions: ['Which students are at risk of chronic absence?', 'How does attendance compare with last year by grade?', 'What are the top infractions this year?', 'How many new students did we enroll this year?'],
   };
 }

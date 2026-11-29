@@ -77,7 +77,7 @@ function Feedback({ runId, onSend }: { runId: string; onSend: (rating: 'up' | 'd
       <button type="button" className={styles.feedbackButton} aria-label="Bad answer" title="Bad answer" onClick={() => setState('writing')}>
         <ThumbsDown size={14} aria-hidden />
       </button>
-      {/* Every answer can be audited: the steps DI took, the data it used, and any approval. */}
+      {/* Every answer can be audited: the steps DI took and the data it used. */}
       <Link to={`/audit/runs/${runId}`} className={styles.feedbackButton} aria-label="See how DI worked this out" title="See how DI worked this out">
         <ListTree size={14} aria-hidden />
       </Link>
@@ -101,7 +101,7 @@ export function AgentTurn({
   const agent = turn.agents.at(-1) ?? 'DI Concierge';
   const specialist = agent !== 'DI Concierge' && agent !== 'DI' ? agent : null;
   const latest = thread.turns.findLast((t) => t.kind === 'agent' && t.runId === turn.runId) === turn;
-  const step = latest && turn.state === 'running' && !thread.pendingApprovals.length ? currentStep(thread, turn.runId) : undefined;
+  const step = latest && turn.state === 'running' ? currentStep(thread, turn.runId) : undefined;
   return (
     <article className={styles.agent} aria-label={`Response from ${agent}`}>
       <h2 className={styles.who}>

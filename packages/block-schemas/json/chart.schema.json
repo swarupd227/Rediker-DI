@@ -1,6 +1,6 @@
 {
-  "$id": "https://schemas.dinext.kinective.internal/block/chart/2",
-  "title": "DI Next chart block v2",
+  "$id": "https://schemas.rediker-di.internal/block/chart/2",
+  "title": "Rediker DI chart block v2",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
@@ -72,8 +72,7 @@
                   "report",
                   "template",
                   "model",
-                  "file",
-                  "workflow"
+                  "file"
                 ]
               },
               "label": {
@@ -117,8 +116,7 @@
         "kind": {
           "type": "string",
           "enum": [
-            "nightly_build",
-            "workflow_event",
+            "snapshot",
             "static",
             "none"
           ]
@@ -340,8 +338,7 @@
             "scatter",
             "heatmap",
             "combo",
-            "sunburst",
-            "map"
+            "sunburst"
           ]
         },
         "dataset": {
@@ -442,13 +439,6 @@
               },
               "comparison": {
                 "type": "boolean"
-              },
-              "role": {
-                "type": "string",
-                "enum": [
-                  "points",
-                  "density"
-                ]
               }
             },
             "required": [
@@ -485,7 +475,6 @@
                       "currency",
                       "percent",
                       "count",
-                      "bp",
                       "days",
                       "number"
                     ]

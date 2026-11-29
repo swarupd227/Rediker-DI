@@ -23,10 +23,9 @@ export interface ThreadState {
   lastSeq: number;
   turns: Turn[];
   blocks: Record<string, BlockEntry>;
-  pendingApprovals: string[];
 }
 
-export const emptyThread = (threadId: string): ThreadState => ({ threadId, lastSeq: 0, turns: [], blocks: {}, pendingApprovals: [] });
+export const emptyThread = (threadId: string): ThreadState => ({ threadId, lastSeq: 0, turns: [], blocks: {} });
 
 const agentTurn = (s: ThreadState, runId: string | undefined) =>
   runId ? (s.turns.findLast((t) => t.kind === 'agent' && t.runId === runId) as Extract<Turn, { kind: 'agent' }> | undefined) : undefined;
@@ -146,19 +145,6 @@ export function reduce(s: ThreadState, e: StreamEvent): ThreadState {
         }),
       };
     }
-
-    case 'approval.requested':
-      return { ...next, pendingApprovals: s.pendingApprovals.includes(e.blockId) ? s.pendingApprovals : [...s.pendingApprovals, e.blockId] };
-
-    case 'approval.resolved':
-      return {
-        ...next,
-        pendingApprovals: s.pendingApprovals.filter((id) => id !== e.blockId),
-        blocks: updateBlock(s, e.blockId, (b) => ({
-          ...b,
-          envelope: { ...b.envelope, data: { ...b.envelope.data, resolution: { decision: e.decision, by: e.by, at: e.ts, channel: e.channel } } },
-        })),
-      };
 
     case 'run.completed':
       return { ...next, turns: updateTurn(s, e.runId, (t) => ({ ...t, state: 'completed' })), blocks: setPlanState(s, e.runId, 'completed') };

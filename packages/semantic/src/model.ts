@@ -1,7 +1,6 @@
 // Loads and validates the K-12 semantic model (models/k12.yaml) and applies a school's overrides
-// (models/schools/<tenant>.yaml). Adapted from DI Next's semantic layer: the same governed shape
-// (sources, dimensions, measures, metrics), with the school year as the time axis and grade level
-// as the purview, in place of month-end history and branches.
+// (models/schools/<tenant>.yaml). A governed shape (sources, dimensions, measures, metrics), with the
+// school year as the time axis and grade level as the purview.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -134,7 +133,8 @@ export interface SemanticModel {
   metrics: Record<string, Metric>;
 }
 
-export const MODELS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'models');
+/** The model files; RDI_MODELS_DIR points at them when the server runs as a bundle (production image). */
+export const MODELS_DIR = process.env.RDI_MODELS_DIR ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'models');
 
 export function loadModel(tenant: string, dir = MODELS_DIR): SemanticModel {
   const stock = StockSchema.parse(parse(readFileSync(join(dir, 'k12.yaml'), 'utf8')));

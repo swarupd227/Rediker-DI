@@ -27,11 +27,11 @@ describe('stream store ordering (FE-ARCH-030)', () => {
   it('builds a turn from in-order events and concatenates token deltas', () => {
     const { s, thread } = setup();
     s.applyMany([
-      ev({ type: 'message.accepted', clientMessageId: 'cm1', text: 'Show loan growth' }),
+      ev({ type: 'message.accepted', clientMessageId: 'cm1', text: 'Show attendance by grade' }),
       ev({ type: 'run.started', runId: 'R1', agents: ['DI Concierge'] }),
       ev({ type: 'routing', runId: 'R1', agent: 'Analytics Q&A' }),
       ev(textStart('blk_text000000001')),
-      ev({ type: 'token.delta', blockId: 'blk_text000000001', text: 'Loans grew ' }),
+      ev({ type: 'token.delta', blockId: 'blk_text000000001', text: 'Attendance rose ' }),
       ev({ type: 'token.delta', blockId: 'blk_text000000001', text: '2.4%.' }),
       ev({ type: 'block.end', blockId: 'blk_text000000001' }),
       ev({ type: 'run.completed', runId: 'R1' }),
@@ -42,7 +42,7 @@ describe('stream store ordering (FE-ARCH-030)', () => {
     const agent = t.turns[1]!;
     expect(agent.kind === 'agent' && agent.agents).toEqual(['DI Concierge', 'Analytics Q&A']);
     expect(agent.kind === 'agent' && agent.state).toBe('completed');
-    expect(t.blocks.blk_text000000001).toMatchObject({ status: 'complete', envelope: { data: { markdown: 'Loans grew 2.4%.' } } });
+    expect(t.blocks.blk_text000000001).toMatchObject({ status: 'complete', envelope: { data: { markdown: 'Attendance rose 2.4%.' } } });
   });
 
   it('buffers out-of-order events and applies them when the gap fills', () => {
@@ -119,24 +119,11 @@ describe('stream store ordering (FE-ARCH-030)', () => {
     const { s, thread } = setup();
     s.applyMany([
       ev({ type: 'run.started', runId: 'R1', agents: ['Analytics Q&A'] }),
-      ev({ type: 'run.failed', runId: 'R1', error: { code: 'PERMISSION_DENIED', userMessage: 'No access to Northgate.', permission: 'Purview: Northgate' } }),
+      ev({ type: 'run.failed', runId: 'R1', error: { code: 'PERMISSION_DENIED', userMessage: 'No access to grade 12.', permission: 'Purview: grades 6-8' } }),
     ]);
     const turn = thread().turns[0]!;
     const id = turn.kind === 'agent' ? turn.blockIds[0]! : '';
-    expect(thread().blocks[id]?.envelope).toMatchObject({ type: 'notice', data: { kind: 'no_access', permission: 'Purview: Northgate' } });
-  });
-
-  it('records approval resolution on the card and clears the pending list', () => {
-    const { s, thread } = setup();
-    s.applyMany([
-      ev({ type: 'run.started', runId: 'R1', agents: [] }),
-      ev(textStart('blk_appr000000001')),
-      ev({ type: 'approval.requested', approvalId: 'apr_x', blockId: 'blk_appr000000001', riskTier: 'medium', expiresAt: ts }),
-    ]);
-    expect(thread().pendingApprovals).toEqual(['blk_appr000000001']);
-    s.applyMany([ev({ type: 'approval.resolved', approvalId: 'apr_x', blockId: 'blk_appr000000001', decision: 'approved', by: 'Dana Lee', channel: 'click' })]);
-    expect(thread().pendingApprovals).toEqual([]);
-    expect(thread().blocks.blk_appr000000001?.envelope.data.resolution).toMatchObject({ decision: 'approved', by: 'Dana Lee' });
+    expect(thread().blocks[id]?.envelope).toMatchObject({ type: 'notice', data: { kind: 'no_access', permission: 'Purview: grades 6-8' } });
   });
 
   it('counts unknown event types and keeps going', () => {

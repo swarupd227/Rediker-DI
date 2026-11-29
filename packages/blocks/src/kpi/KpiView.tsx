@@ -43,7 +43,7 @@ export function KpiTile({ data, loading, onExplain, onOpen }: KpiTileProps) {
   return (
     <div className={clsx(styles.tile, onOpen && styles.openable)} role="group" aria-labelledby={labelId}>
       {/* One button covers the tile, so a click anywhere opens it; the ⓘ sits above it and still explains. */}
-      {onOpen && <button type="button" className={styles.cover} aria-label={`Open ${data.label} by branch`} onClick={onOpen} />}
+      {onOpen && <button type="button" className={styles.cover} aria-label={`Open ${data.label} by grade`} onClick={onOpen} />}
       <div className={styles.labelRow}>
         <span id={labelId} className={styles.label}>
           {data.label}

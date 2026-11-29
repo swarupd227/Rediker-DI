@@ -4,8 +4,8 @@ import { SessionProvider } from './session/SessionProvider.tsx';
 import { VoiceProvider } from './voice/VoiceProvider.tsx';
 
 // Theme and density belong in the user's server-side preferences (spec 11.5). Until the
-// preferences endpoint exists they are remembered in this browser; they hold no institution data.
-const PREFS_KEY = 'dinext.prefs';
+// preferences endpoint exists they are remembered in this browser; they hold no school data.
+const PREFS_KEY = 'rdi.prefs';
 const loadPrefs = (): { theme: ThemePreference; density: Density } => {
   try {
     return { theme: 'system', density: 'comfortable', ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') };

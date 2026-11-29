@@ -23,8 +23,8 @@ export function AppShell() {
   const location = useLocation();
   const thread = useMatch('/c/:threadId/*');
   const threadId = thread?.params.threadId && thread.params.threadId !== 'new' ? thread.params.threadId : undefined;
-  // Classic views open at full width with the conversation bar collapsed to one line (FE-EXP-002).
-  // Every page but Home and a conversation is a classic view, where DI's box starts collapsed (FE-EXP-002).
+  // Module pages open at full width with the conversation bar collapsed to one line (FE-EXP-002).
+  // Every page but Home and a conversation is a module page, where DI's box starts collapsed (FE-EXP-002).
   const classic = !/^\/(home|c)(\/|$)/.test(location.pathname) && location.pathname !== '/';
   const { workspace, workspaceWidth, workspaceMaximized, setPalette, setMobileNav, paletteOpen } = useUi();
   // Once opened, the palette stays mounted so it can animate closed and reopen instantly.

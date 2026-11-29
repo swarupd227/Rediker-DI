@@ -1,9 +1,9 @@
 // A task (spec 6.6, 6.8). The thread is rebuilt from the stream: following it replays its events, so
 // reloads, shared links and reconnects all land on the same state. A task with a plan opens its
-// progress beside the conversation, and the report it builds opens there when it is ready.
+// progress beside the conversation, and the brief it writes opens there when it is ready.
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { useParams } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ListChecks } from 'lucide-react';
 import { useStore } from 'zustand';
 import { BlockHostProvider } from '@rdi/blocks';
@@ -22,7 +22,7 @@ const QUESTION_OFFSET = 72;
 
 export function ThreadPage() {
   const { threadId = '', blockId } = useParams();
-  const { api, connection, stream, send, terms } = useSession();
+  const { api, connection, stream, send } = useSession();
   const { announce } = useAnnouncer();
   const host = useShellBlockHost({ threadId });
   const summary = useQuery({ queryKey: ['thread', threadId], queryFn: () => api.thread(threadId), refetchInterval: (q) => (q.state.data?.title === 'New conversation' ? 1500 : false) });
@@ -40,8 +40,8 @@ export function ThreadPage() {
   const wide = bp === 'desktop' || bp === 'laptop';
   const blocks = thread?.blocks;
   const hasPlan = Object.values(blocks ?? {}).some((b) => b.envelope.type === 'plan_steps' && b.envelope.output);
-  // The latest document a task produced: a record, then the brief written from it.
-  const report = Object.values(blocks ?? {}).findLast((b) => (b.envelope.type === 'report_canvas' || b.envelope.type === 'member_360' || b.envelope.type === 'text') && b.envelope.output && b.status === 'complete');
+  // The latest document a task produced: the brief it wrote.
+  const report = Object.values(blocks ?? {}).findLast((b) => b.envelope.type === 'text' && b.envelope.output && b.status === 'complete');
   const openTask = () => useUi.getState().openWorkspace({ kind: 'task', threadId, label: 'This task' });
   const shown = useRef(new Set<string>());
   useEffect(() => {
@@ -53,8 +53,6 @@ export function ThreadPage() {
     if (report && !shown.current.has(report.envelope.id)) {
       shown.current.add(report.envelope.id);
       useUi.getState().openWorkspace({ kind: 'output', threadId, blockId: report.envelope.id, label: report.envelope.output!.label });
-      // A member a task reviewed goes on the composer, so "refer her" means them (FE-RM-003).
-      if (report.envelope.type === 'member_360') useUi.getState().addContext(threadId, { type: 'member', ref: String(report.envelope.data.memberRef), label: String(report.envelope.data.displayName) });
     }
   });
   // A task's pane belongs to that task.
@@ -97,14 +95,6 @@ export function ThreadPage() {
     canvas.scrollTop = Math.min(top, canvas.scrollHeight - canvas.clientHeight);
   });
 
-  // A card waiting for a decision is the next thing to do, so it's brought into view.
-  const waiting = thread?.pendingApprovals.at(-1);
-  useEffect(() => {
-    if (!waiting) return;
-    pinned.current = false;
-    document.getElementById(`b-${waiting}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [waiting]);
-
   // /c/:threadId/b/:blockId scrolls to the block and highlights it (spec 11.4).
   const blockReady = Boolean(blockId && thread?.blocks[blockId]);
   useEffect(() => {
@@ -113,10 +103,9 @@ export function ThreadPage() {
     document.getElementById(`b-${blockId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [blockId, blockReady]);
 
-  // "Response complete, 3 blocks: chart, table, approval needed" (spec 10.8).
+  // "Response complete, 3 blocks: chart, table, list" (spec 10.8).
   const announced = useRef(new Set<string>());
   const first = useRef(true);
-  const queryClient = useQueryClient();
   useEffect(() => {
     if (!thread) return;
     for (const t of thread.turns) {
@@ -125,31 +114,20 @@ export function ThreadPage() {
       if (first.current) continue; // replayed history is not announced
       const types = t.blockIds.map((id) => thread.blocks[id]?.envelope.type).filter((x) => x && x !== 'plan_steps');
       announce(t.state === 'completed' ? `Response complete, ${types.length} ${types.length === 1 ? 'block' : 'blocks'}: ${types.map((x) => x!.replace('_', ' ')).join(', ')}` : `Run ${t.state}`);
-      // One member found: the 360 opens beside the conversation and the member becomes a context
-      // chip (spec 8.24 acceptance, FE-RM-003). Phones keep the conversation; the card has Open 360.
-      const blocks = t.blockIds.map((id) => thread.blocks[id]?.envelope);
-      const card = blocks.find((b) => b?.type === 'member_card' && b.data.selected === true);
-      if (card && t.state === 'completed') {
-        const ref = String(card.data.memberRef);
-        const label = String(card.data.displayName);
-        useUi.getState().addContext(threadId, { type: 'member', ref, label });
-        if (bp === 'desktop' || bp === 'laptop') useUi.getState().openWorkspace({ kind: 'member', ref, label });
-      }
       // With a result already open beside the conversation, a follow-up's result takes its place,
       // so the pane shows what was just asked; Back returns to the one before. A closed pane stays
       // closed: the answer is in the conversation.
+      const blocks = t.blockIds.map((id) => thread.blocks[id]?.envelope);
       const open = useUi.getState().workspace;
-      if (!card && t.state === 'completed' && open && open.kind !== 'task' && (bp === 'desktop' || bp === 'laptop')) {
-        // A task's own document (a brief, a report, a record) is what it opens; a list beside it doesn't replace it.
-        const own = blocks.some((b) => b && b.output && (b.type === 'text' || b.type === 'report_canvas' || b.type === 'member_360'));
+      if (t.state === 'completed' && open && open.kind !== 'task' && (bp === 'desktop' || bp === 'laptop')) {
+        // A task's own document (a brief) is what it opens; a list beside it doesn't replace it.
+        const own = blocks.some((b) => b && b.output && b.type === 'text');
         const result = own ? undefined : blocks.findLast((b) => b && (b.type === 'chart' || b.type === 'table' || b.type === 'list'));
         if (result) useUi.getState().openWorkspace({ kind: 'output', threadId, blockId: result.id, label: result.output?.label ?? result.title ?? 'Result' });
       }
-      // An approved change to a member record (a decline) shows at once in an open 360.
-      if (blocks.some((b) => b?.type === 'approval_card' && b.data.operation === 'relationship.suggestion.decline')) void queryClient.invalidateQueries({ queryKey: ['member'] });
     }
     first.current = false;
-  }, [thread, announce, threadId, bp, queryClient]);
+  }, [thread, announce, threadId, bp]);
 
   const running = thread?.turns.findLast((t) => t.kind === 'agent' && t.state === 'running');
   const onKeyDown = (e: KeyboardEvent) => {
@@ -185,7 +163,7 @@ export function ThreadPage() {
       )}
       {!thread?.turns.length && (
         <EmptyConversation title={summary.isPending ? 'Opening conversation…' : 'Ask DI anything'}>
-          <p className={page.lede}>Type below, or press Ctrl+K to find a report, table or {terms.person}.</p>
+          <p className={page.lede}>Type below, or press Ctrl+K to find a page or a student.</p>
         </EmptyConversation>
       )}
       <BlockHostProvider value={host}>

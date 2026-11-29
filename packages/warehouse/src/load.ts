@@ -5,7 +5,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseCsv } from './csv.ts';
-import { createPool, READER, readerPassword, rootUrl, WAREHOUSE } from './db.ts';
+import { APP_DDL, APP_SCHEMA, APP_USER, appPassword } from './appdb.ts';
+import { createPool, READER, readerPassword, rootUrl, WAREHOUSE, type Pool } from './db.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SNAPSHOT = resolve(process.env.RDI_SNAPSHOT_DIR ?? join(here, '..', '..', '..', '.snapshot'));
@@ -17,7 +18,7 @@ const FILE: Record<string, string> = { source_count: 'source_counts' };
 export async function load(snapshot = SNAPSHOT) {
   const manifestPath = join(snapshot, 'manifest.json');
   if (!existsSync(manifestPath)) throw new Error(`No snapshot at ${snapshot}. Run the extract first (npm run db:extract).`);
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8').replace(/^﻿/, '')) as { source: { server: string; database: string }; extractedAt: string; tables: Record<string, { rows: number }> };
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, '')) as { source: { server: string; database: string }; extractedAt: string; tables: Record<string, { rows: number }> };
 
   const root = createPool(rootUrl(), { connectionLimit: 1 });
   const started = Date.now();
@@ -64,6 +65,7 @@ export async function load(snapshot = SNAPSHOT) {
     await root.query(`CREATE USER IF NOT EXISTS '${READER}'@'%' IDENTIFIED BY ?`, [readerPassword()]);
     await root.query(`ALTER USER '${READER}'@'%' IDENTIFIED BY ?`, [readerPassword()]);
     await root.query(`GRANT SELECT ON \`${WAREHOUSE}\`.* TO '${READER}'@'%'`);
+    await ensureAppSchema(root);
     console.log(`build ${buildId} completed, as of ${asOf.d.slice(0, 10)}, in ${Math.round((Date.now() - started) / 1000)} s`);
     return buildId;
   } finally {
@@ -71,8 +73,32 @@ export async function load(snapshot = SNAPSHOT) {
   }
 }
 
+/**
+ * The app's own schema (settings, conversations) and its account, which can write there and nowhere
+ * else. Created if missing and never dropped: a warehouse rebuild keeps the saved AI key and the tasks.
+ */
+export async function ensureAppSchema(root: Pool) {
+  await root.query(`CREATE DATABASE IF NOT EXISTS \`${APP_SCHEMA}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci`);
+  for (const ddl of APP_DDL) await root.query(ddl.replace('CREATE TABLE IF NOT EXISTS ', `CREATE TABLE IF NOT EXISTS \`${APP_SCHEMA}\`.`));
+  await root.query(`CREATE USER IF NOT EXISTS '${APP_USER}'@'%' IDENTIFIED BY ?`, [appPassword()]);
+  await root.query(`ALTER USER '${APP_USER}'@'%' IDENTIFIED BY ?`, [appPassword()]);
+  await root.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON \`${APP_SCHEMA}\`.* TO '${APP_USER}'@'%'`);
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  load().catch((err: unknown) => {
+  // --app-only: create the app schema and its account without rebuilding the warehouse.
+  const run = process.argv.includes('--app-only')
+    ? async () => {
+        const root = createPool(rootUrl(), { connectionLimit: 1 });
+        try {
+          await ensureAppSchema(root);
+          console.log(`app schema ${APP_SCHEMA} ready`);
+        } finally {
+          await root.end();
+        }
+      }
+    : load;
+  run().catch((err: unknown) => {
     // The failing statement can be megabytes of values: the message and the statement's start are enough.
     const e = err as { message?: string; sql?: string };
     console.error(e.message ?? err, e.sql ? `\n  in: ${e.sql.slice(0, 300)}` : '');

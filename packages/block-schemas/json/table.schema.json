@@ -1,6 +1,6 @@
 {
-  "$id": "https://schemas.dinext.kinective.internal/block/table/1",
-  "title": "DI Next table block v1",
+  "$id": "https://schemas.rediker-di.internal/block/table/1",
+  "title": "Rediker DI table block v1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
@@ -72,8 +72,7 @@
                   "report",
                   "template",
                   "model",
-                  "file",
-                  "workflow"
+                  "file"
                 ]
               },
               "label": {
@@ -117,8 +116,7 @@
         "kind": {
           "type": "string",
           "enum": [
-            "nightly_build",
-            "workflow_event",
+            "snapshot",
             "static",
             "none"
           ]
@@ -350,7 +348,6 @@
                   "number",
                   "currency",
                   "percent",
-                  "bp",
                   "count",
                   "date",
                   "days"

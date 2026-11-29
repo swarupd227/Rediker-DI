@@ -1,13 +1,13 @@
 // Voice for the shell: one VoiceClient per tab, started when the session says voice is available.
-// Speech settings stay in this browser, like theme and density; they hold no institution data.
+// Speech settings stay in this browser, like theme and density; they hold no school data.
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { useSession } from '../session/SessionProvider.tsx';
 import { VoiceClient, type FinalTranscript, type VoiceState } from './voiceClient.ts';
 
-const SPEAK_KEY = 'dinext.voice.speak';
-const RATE_KEY = 'dinext.voice.rate';
+const SPEAK_KEY = 'rdi.voice.speak';
+const RATE_KEY = 'rdi.voice.rate';
 
 const read = (key: string) => {
   try {
@@ -53,7 +53,7 @@ const NONE: VoiceValue = {
 /** Outside a VoiceProvider (tests, the gallery) voice is simply unavailable. */
 export const useVoice = () => useContext(VoiceContext) ?? NONE;
 
-const OFF: VoiceState = { phase: 'off', partial: '', level: 0, caption: '', error: null, noisy: false, readBacks: [] };
+const OFF: VoiceState = { phase: 'off', partial: '', level: 0, caption: '', error: null, noisy: false };
 const offStore = createStore<VoiceState>(() => OFF);
 
 export const useVoiceState = <T,>(pick: (s: VoiceState) => T): T => {

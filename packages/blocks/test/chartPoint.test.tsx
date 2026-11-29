@@ -21,40 +21,40 @@ vi.mock('../src/chart/EChart.tsx', () => ({
 
 const months: ChartBlock = {
   ...chartFixture,
-  id: 'blk_chtDqMonths1',
-  title: 'Delinquency 60+ by month',
+  id: 'blk_chtAbsMonths1',
+  title: 'Chronic absence by month',
   data: {
     chartType: 'line',
-    dataset: { dimensions: [{ name: 'x', displayName: 'Month', type: 'ordinal' }, { name: 'y', displayName: 'Delinquency 60+' }], source: [['Aug 2026', 0.5], ['Sep 2026', 0.62], ['Oct 2026', 0.58]] },
-    series: [{ name: 'Delinquency 60+', encode: { x: 'x', y: 'y' } }],
-    axes: { y: [{ title: 'Delinquency 60+', unit: 'percent' }] },
+    dataset: { dimensions: [{ name: 'x', displayName: 'Month', type: 'ordinal' }, { name: 'y', displayName: 'Chronic absence' }], source: [['Aug 2026', 0.5], ['Sep 2026', 0.62], ['Oct 2026', 0.58]] },
+    series: [{ name: 'Chronic absence', encode: { x: 'x', y: 'y' } }],
+    axes: { y: [{ title: 'Chronic absence', unit: 'percent' }] },
   },
 };
 
 describe('point menu', () => {
-  it('offers a breakdown and a why for a branch, in plain words', () => {
-    const c = pointMenu(chartFixture, { x: 'Westport', series: 'Q3 2026', value: 200.6e6 });
+  it('offers a breakdown and a why for a grade, in plain words', () => {
+    const c = pointMenu(chartFixture, { x: 'Grade 11', series: '2026-27', value: 95.5 });
     expect(c.map((x) => x.kind)).toEqual(['drill', 'why']);
-    expect(c[0]!.question).toMatch(/^Break down .+ for Westport$/);
-    expect(c[1]!.question).toMatch(/^Why is .+ for Westport\?$/);
+    expect(c[0]!.question).toMatch(/^Break down .+ for Grade 11$/);
+    expect(c[1]!.question).toMatch(/^Why is .+ for Grade 11\?$/);
   });
 
   it('asks what moved for a month, and adds the records behind the figure when the block has them', () => {
     expect(isTimeAxis(months)).toBe(true);
     expect(isTimeAxis(chartFixture)).toBe(false);
-    const withRecords: ChartBlock = { ...months, actions: [{ id: 'records', kind: 'ask_followup', label: 'Show the loans behind it', params: { question: 'Show the loans behind delinquency 60+' } }] };
-    const c = pointMenu(withRecords, { x: 'Sep 2026', series: 'Delinquency 60+', value: 0.62 });
-    expect(c.map((x) => x.question)).toEqual(['Show delinquency 60+ by branch for Sep 2026', 'Why did delinquency 60+ change in Sep 2026?', 'Show the loans behind delinquency 60+ for Sep 2026']);
-    expect(c[2]!.label).toBe('Show the loans behind Sep 2026');
+    const withRecords: ChartBlock = { ...months, actions: [{ id: 'records', kind: 'ask_followup', label: 'Show the students behind it', params: { question: 'Show the students behind chronic absence' } }] };
+    const c = pointMenu(withRecords, { x: 'Sep 2026', series: 'Chronic absence', value: 0.62 });
+    expect(c.map((x) => x.question)).toEqual(['Show chronic absence by grade for Sep 2026', 'Why did chronic absence change in Sep 2026?', 'Show the students behind chronic absence for Sep 2026']);
+    expect(c[2]!.label).toBe('Show the students behind Sep 2026');
   });
 
   it('uses the agent’s own follow-ups when the chart carries them', () => {
-    const own: ChartBlock = { ...chartFixture, data: { ...chartFixture.data, pointActions: [{ id: 'drill', kind: 'drill', label: '{x} by loan category', question: 'Show loan balance at {x} by loan category' }, { id: 'why', kind: 'why', label: 'Why is {x} at {value}?', question: 'Why is loan balance {value} at {x}?' }] } };
+    const own: ChartBlock = { ...chartFixture, data: { ...chartFixture.data, pointActions: [{ id: 'drill', kind: 'drill', label: '{x} by homeroom', question: 'Show attendance in {x} by homeroom' }, { id: 'why', kind: 'why', label: 'Why is {x} at {value}?', question: 'Why is attendance {value} in {x}?' }] } };
     expect(blockSchema.safeParse(own).success).toBe(true);
-    const c = pointMenu(own, { x: 'Harbor', series: 'Q3 2026', value: 2_500_000 });
-    expect(c[0]!.question).toBe('Show loan balance at Harbor by loan category');
-    expect(c[1]!.question).toMatch(/^Why is loan balance \S+ at Harbor\?$/);
-    expect(c[0]!.label).toBe('Harbor by loan category');
+    const c = pointMenu(own, { x: 'Grade 9', series: '2026-27', value: 95.1 });
+    expect(c[0]!.question).toBe('Show attendance in Grade 9 by homeroom');
+    expect(c[1]!.question).toMatch(/^Why is attendance \S+ in Grade 9\?$/);
+    expect(c[0]!.label).toBe('Grade 9 by homeroom');
   });
 });
 
@@ -65,13 +65,13 @@ describe('hover', () => {
     expect(lines).toBe('Sep 2026\n0.62% (up 0.12 pts from Aug 2026)\nClick for more');
   });
   it('says how many more or fewer for counts', () => {
-    const people: ChartBlock = { ...months, data: { ...months.data, axes: { y: [{ title: 'Customers', unit: 'count' }] }, dataset: { ...months.data.dataset, source: [['Jun 2026', 29_777], ['Jul 2026', 29_789]] } } };
-    expect(tooltipLines(people, String, false)([{ dataIndex: 1, seriesIndex: 0, name: 'Jul 2026' }])).toBe('Jul 2026\n29789 (up 12 from Jun 2026)');
+    const people: ChartBlock = { ...months, data: { ...months.data, axes: { y: [{ title: 'Students', unit: 'count' }] }, dataset: { ...months.data.dataset, source: [['Jun 2026', 1_177], ['Jul 2026', 1_189]] } } };
+    expect(tooltipLines(people, String, false)([{ dataIndex: 1, seriesIndex: 0, name: 'Jul 2026' }])).toBe('Jul 2026\n1189 (up 12 from Jun 2026)');
   });
 
-  it('says the gap from the average across branches', () => {
-    const bars: ChartBlock = { ...months, data: { ...months.data, chartType: 'bar', dataset: { dimensions: [{ name: 'x', displayName: 'Branch' }, { name: 'y' }], source: [['Harbor', 1], ['Midtown', 2], ['Bayview', 3]] } } };
-    expect(tooltipLines(bars, fmt, false)([{ dataIndex: 2, seriesIndex: 0, name: 'Bayview' }])).toBe('Bayview\n3% (1.00 pts above the average)');
+  it('says the gap from the average across grades', () => {
+    const bars: ChartBlock = { ...months, data: { ...months.data, chartType: 'bar', dataset: { dimensions: [{ name: 'x', displayName: 'Grade' }, { name: 'y' }], source: [['Grade 6', 1], ['Grade 7', 2], ['Grade 8', 3]] } } };
+    expect(tooltipLines(bars, fmt, false)([{ dataIndex: 2, seriesIndex: 0, name: 'Grade 8' }])).toBe('Grade 8\n3% (1.00 pts above the average)');
   });
 });
 
@@ -91,7 +91,7 @@ describe('clicking a point', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'point' }));
     expect(await screen.findByText('Sep 2026: 0.62%')).toBeTruthy();
     await userEvent.click(screen.getByRole('menuitem', { name: 'Why did it move in Sep 2026?' }));
-    expect(onAction).toHaveBeenCalledWith(months, expect.objectContaining({ kind: 'ask_followup', params: { question: 'Why did delinquency 60+ change in Sep 2026?' } }));
+    expect(onAction).toHaveBeenCalledWith(months, expect.objectContaining({ kind: 'ask_followup', params: { question: 'Why did chronic absence change in Sep 2026?' } }));
   });
 
   it('offers nothing when the host cannot ask', async () => {

@@ -1,16 +1,18 @@
-// Rediker DI experience server: the REST and WebSocket protocol DI Next's shell speaks (spec 12),
-// backed by the K-12 Concierge, Student 360 and module views. Threads are kept in memory; a restart
-// starts with an empty task list.
+// Rediker DI experience server: the REST and WebSocket protocol the shell speaks, backed by the K-12
+// Concierge, Student 360 and module views. Conversations are kept in the app schema when a ThreadStore
+// is given (they then survive restarts and deploys), otherwise in memory.
 import { randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { AppId, AppViewId, ClientMessage, HomeBriefing, SearchResult, SendMessageRequest, Session, StreamEvent, StreamingEnvelope, ThreadSummary } from '@rdi/block-schemas';
-import { AuditLog, Concierge, k12Home, k12View, searchStudents, student360, StudentNotFound, type K12ViewId, type RunSink } from '@rdi/agents';
+import type { AppId, AuditLogPage, AuditRunTrace, ClientMessage, HomeBriefing, SearchResult, SendMessageRequest, Session, StreamEvent, StreamingEnvelope, ThreadSummary } from '@rdi/block-schemas';
+import { AiConnection, AuditLog, Concierge, k12Home, k12View, searchStudents, student360, StudentNotFound, type K12ViewId, type RunSink } from '@rdi/agents';
 import type { SemanticService } from '@rdi/semantic';
 import type { Pool } from '@rdi/warehouse';
+import { demoGate } from './gate.ts';
 import { DEFAULT_PERSONA, isPersona, PERSONAS, type PersonaDef } from './personas.ts';
+import type { ThreadStore } from './threads.ts';
 
 type Emit = Omit<StreamEvent, 'threadId' | 'seq' | 'ts'> & Record<string, unknown>;
 
@@ -28,7 +30,14 @@ export interface ServerDeps {
   pool: Pool;
   concierge: Concierge;
   audit: AuditLog;
+  ai: AiConnection;
   staticDir?: string;
+  /** Where conversations are kept; without it they live in memory only. */
+  threadStore?: ThreadStore;
+  /** A shared demo access code; without it there is no gate (local development). */
+  accessCode?: string;
+  /** Signs the access-code cookie. */
+  secret?: string;
 }
 
 const id = (prefix: string, n = 12) => `${prefix}${randomBytes(n).toString('base64url').replace(/[^A-Za-z0-9]/g, '').slice(0, n)}`;
@@ -36,12 +45,28 @@ const blockId = () => id('blk_', 16);
 const VIEWS: K12ViewId[] = ['students', 'attendance', 'behavior', 'enrollment', 'academics', 'contacts', 'earlywarning', 'dq'];
 const VIEW_APP: Record<K12ViewId, AppId> = { students: 'students', attendance: 'attendance', behavior: 'behavior', enrollment: 'enrollment', academics: 'academics', contacts: 'contacts', earlywarning: 'earlywarning', dq: 'dq' };
 
-export function startServer(deps: ServerDeps) {
+export async function startServer(deps: ServerDeps) {
   const { port, semantic, pool, concierge } = deps;
-  const threads = new Map<string, Thread>();
+  const store = deps.threadStore;
+  const threads: Map<string, Thread> = store ? await store.loadAll() : new Map();
+  const gate = demoGate(deps.accessCode, deps.secret ?? 'rediker-di-local');
   const sockets = new Map<WebSocket, { persona: string; subs: Set<string> }>();
   const tickets = new Map<string, string>();
   const runs = new Map<string, { threadId: string; abort: AbortController; done: boolean }>();
+
+  for (const [threadId, t] of threads) {
+    const open = new Set<string>();
+    for (const e of t.events) {
+      if (e.type === 'run.started') open.add(e.runId);
+      else if (e.type === 'run.completed' || e.type === 'run.failed' || e.type === 'run.cancelled') open.delete(e.runId);
+    }
+    for (const runId of open) {
+      const event = { type: 'run.failed', runId, threadId, seq: ++t.seq, ts: new Date().toISOString(), error: { code: 'INTERRUPTED', userMessage: 'This answer was cut off when Rediker DI restarted. Ask again to get it.', referenceId: runId } } as unknown as StreamEvent;
+      t.events.push(event);
+      store?.saveEvent(event);
+      store?.saveThread(threadId, t);
+    }
+  }
 
   const personaOf = (req: IncomingMessage) => {
     const m = /(?:^|;\s*)rdi_persona=([a-z_]+)/.exec(req.headers.cookie ?? '');
@@ -54,20 +79,27 @@ export function startServer(deps: ServerDeps) {
       const now = new Date().toISOString();
       t = { owner, summary: { threadId, title, createdAt: now, updatedAt: now, archived: false, turns: 0 }, events: [], seq: 0, deleted: false };
       threads.set(threadId, t);
+      store?.saveThread(threadId, t);
     }
     return t;
+  };
+  const save = (threadId: string) => {
+    const t = threads.get(threadId);
+    if (t) store?.saveThread(threadId, t);
   };
   const emit = (threadId: string, e: Emit) => {
     const t = threads.get(threadId)!;
     const event = { ...e, threadId, seq: ++t.seq, ts: new Date().toISOString() } as unknown as StreamEvent;
     t.events.push(event);
     t.summary.updatedAt = event.ts;
+    store?.saveEvent(event);
+    store?.saveThread(threadId, t);
     const json = JSON.stringify(event);
     for (const [ws, s] of sockets) if (s.subs.has(threadId) && ws.readyState === ws.OPEN) ws.send(json);
     return event;
   };
 
-  /** Maps a run's sink calls to stream events, as DI Next's live runtime does. */
+  /** Maps a run's sink calls to stream events. */
   const sinkFor = (threadId: string, runId: string, signal: AbortSignal): RunSink => {
     const e = (ev: Emit) => emit(threadId, ev);
     const start = (block: StreamingEnvelope) => e({ type: 'block.start', runId, block } as Emit);
@@ -128,9 +160,8 @@ export function startServer(deps: ServerDeps) {
       user: { id: p.id, name: p.name, firstName: p.firstName, initials: p.initials, persona: pid, title: p.title },
       tenant: { id: semantic.model.tenant, name: semantic.model.schoolName, institutionType: 'school' },
       apps: p.apps,
-      permissions: { queryBrowser: p.canViewSql, dashboardAdmin: false },
-      slashCommands: [],
-      flags: { voiceMediumConfirm: false, handsFree: false },
+      permissions: { queryBrowser: p.canViewSql },
+      flags: { handsFree: false },
       voice: { available: false, reason: 'Voice is not set up for this demo.', speakByDefault: false },
       build: { state: 'completed', asOf: `${semantic.build.completedAt}+00:00`, buildId: semantic.build.buildId },
       timeouts: { idleMinutes: 240, absoluteHours: 12 },
@@ -173,6 +204,14 @@ export function startServer(deps: ServerDeps) {
     const method = req.method ?? 'GET';
     let pid = personaOf(req);
     if (path === '/healthz') return json(res, 200, { status: 'ok', build: semantic.build.buildId });
+    // Signing out forgets the persona and the access code, and starts again (real sign-in replaces this).
+    if (path === '/v1/sign-out') {
+      const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+      res.writeHead(303, { location: '/', 'set-cookie': [`rdi_demo=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`, `rdi_persona=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`] });
+      res.end();
+      return;
+    }
+    if (gate && (await gate.handle(req, res, path))) return;
     if (files && !path.startsWith('/v1/') && (method === 'GET' || method === 'HEAD')) return files(path, res);
 
     if (method === 'GET' && path === '/v1/session') {
@@ -196,7 +235,7 @@ export function startServer(deps: ServerDeps) {
       const q = url.searchParams.get('q') ?? '';
       const students = who.apps.includes('students') ? await searchStudents(pool, q, who.purviewGrades) : [];
       const results: SearchResult[] = [
-        ...students.map((s) => ({ kind: 'member' as const, id: String(s.enrollmentId), label: s.name, detail: `Grade ${s.gradeLevel} · ${s.homeroom} · ${s.schoolYear}`, link: `/students/${s.enrollmentId}` })),
+        ...students.map((s) => ({ kind: 'student' as const, id: String(s.enrollmentId), label: s.name, detail: `Grade ${s.gradeLevel} · ${s.homeroom} · ${s.schoolYear}`, link: `/students/${s.enrollmentId}` })),
         ...[...threads.values()].filter((t) => mine(t) && t.summary.title.toLowerCase().includes(q.toLowerCase())).slice(0, 5).map((t) => ({ kind: 'thread' as const, id: t.summary.threadId, label: t.summary.title, link: `/c/${t.summary.threadId}` })),
       ];
       return json(res, 200, { results });
@@ -217,15 +256,102 @@ export function startServer(deps: ServerDeps) {
         throw e;
       }
     }
+    // ---- AI settings (administrators only): the key goes in and never comes back out ----
+    if (path === '/v1/settings/ai' || path === '/v1/settings/ai/test') {
+      if (!who.apps.includes('admin')) return json(res, 404, { code: 'NOT_FOUND' });
+      if (method === 'GET' && path === '/v1/settings/ai') return json(res, 200, await deps.ai.status());
+      const body = await readBody<{ key?: string }>(req).catch(() => ({}) as { key?: string });
+      const key = typeof body.key === 'string' && body.key.trim() ? body.key : undefined;
+      if (method === 'POST' && path === '/v1/settings/ai/test') return json(res, 200, await deps.ai.test(key));
+      if (method === 'PUT' && path === '/v1/settings/ai') {
+        if (!key) return json(res, 400, { ok: false, message: 'Enter the new API key.' });
+        const r = await deps.ai.save(key, who.name);
+        return json(res, r.ok ? 200 : 400, r);
+      }
+    }
     if (method === 'GET' && path === '/v1/notifications') return json(res, 200, { notifications: [] });
     if (method === 'POST' && path === '/v1/notifications/read') return json(res, 204);
     if (method === 'POST' && (path === '/v1/feedback' || path === '/v1/feedback/general')) {
       await readBody(req);
       return json(res, 204);
     }
+    // ---- Agent Audit Log: everyone's runs for those with the audit app, otherwise their own ----
     if (method === 'GET' && path === '/v1/audit/runs') {
-      if (!who.apps.includes('audit')) return json(res, 404, { code: 'NOT_FOUND' });
-      return json(res, 200, { records: await deps.audit.recent(100), unmatched: await deps.audit.unmatched(50) });
+      const everyone = who.apps.includes('audit');
+      const f = url.searchParams;
+      const days = Number(f.get('days') ?? 0);
+      const all = (await deps.audit.recent(1000)).filter((r) => everyone || r.userId === who.id);
+      const items = all.filter(
+        (r) =>
+          (!f.get('person') || r.userId === f.get('person')) &&
+          (!f.get('agent') || r.route.agent === f.get('agent')) &&
+          (!f.get('outcome') || r.outcome === f.get('outcome')) &&
+          (!days || Date.parse(r.at) >= Date.now() - days * 86_400_000) &&
+          (!f.get('q') || r.question.toLowerCase().includes(f.get('q')!.toLowerCase())),
+      );
+      const offset = Number(f.get('offset') ?? 0);
+      const nameOf = (userId: string) => Object.values(PERSONAS).find((p) => p.id === userId)?.name ?? userId;
+      const page: AuditLogPage = {
+        everyone,
+        items: items.slice(offset, offset + 50).map((r) => ({
+          runId: r.runId,
+          at: r.at,
+          user: { id: r.userId, name: nameOf(r.userId) },
+          threadId: r.threadId,
+          agent: r.route.agent,
+          question: r.question,
+          outcome: r.outcome,
+          durationMs: r.durationMs,
+          tokens: r.usage.reduce((s, u) => s + u.inputTokens + u.outputTokens, 0),
+          costUsd: r.totalCostUsd,
+          toolCalls: r.toolCalls.length,
+          steps: r.toolCalls.length,
+        })),
+        total: items.length,
+        totals: { runs: items.length, failed: items.filter((r) => r.outcome === 'failed').length, refused: items.filter((r) => ['unmatched', 'not_supported', 'no_access'].includes(r.outcome)).length, costUsd: Math.round(items.reduce((s, r) => s + r.totalCostUsd, 0) * 1e4) / 1e4 },
+        agents: [...new Set(all.map((r) => r.route.agent))].sort(),
+        people: [...new Set(all.map((r) => r.userId))].map((uid) => ({ id: uid, name: nameOf(uid) })),
+        since: all.at(-1)?.at ?? null,
+      };
+      return json(res, 200, page);
+    }
+    const trace = /^\/v1\/audit\/runs\/([^/]+)$/.exec(path);
+    if (method === 'GET' && trace) {
+      const r = await deps.audit.find(decodeURIComponent(trace[1]!));
+      if (!r || (!who.apps.includes('audit') && r.userId !== who.id)) return json(res, 404, { code: 'NOT_FOUND' });
+      const events = threads.get(r.threadId)?.events.filter((e) => e.runId === r.runId) ?? [];
+      const start = Date.parse(r.at) - r.durationMs;
+      const timeline: AuditRunTrace['timeline'] = [{ at: new Date(start).toISOString(), offsetMs: 0, kind: 'question', title: r.question }];
+      for (const e of events) {
+        const offsetMs = Math.max(0, Date.parse(e.ts) - start);
+        if (e.type === 'routing') timeline.push({ at: e.ts, offsetMs, kind: 'routing', title: `Routed to ${e.agent}`, detail: e.reason, agent: e.agent });
+        else if (e.type === 'tool.progress' && (e.step.state === 'done' || e.step.state === 'failed')) timeline.push({ at: e.ts, offsetMs, kind: 'step', title: e.step.label ?? e.step.id, detail: e.step.resultSummary, status: e.step.state === 'done' ? 'ok' : 'failed', operation: e.step.operation });
+        else if (e.type === 'block.start' && e.block.type !== 'plan_steps') timeline.push({ at: e.ts, offsetMs, kind: e.block.type === 'text' ? 'text' : 'block', title: e.block.title ?? e.block.type, sources: e.block.provenance.sources.map((s) => s.label) });
+      }
+      timeline.push({ at: r.at, offsetMs: r.durationMs, kind: 'outcome', title: `Outcome: ${r.outcome}`, detail: r.error, status: r.outcome === 'failed' ? 'failed' : 'ok' });
+      const body: AuditRunTrace = {
+        runId: r.runId,
+        at: r.at,
+        durationMs: r.durationMs,
+        user: { id: r.userId, name: Object.values(PERSONAS).find((p) => p.id === r.userId)?.name ?? r.userId },
+        threadId: r.threadId,
+        question: r.question,
+        maskedIdentifiers: r.maskedIdentifiers,
+        agent: r.route.agent,
+        route: { intent: r.route.agent, agent: r.route.agent, confidence: null, mode: r.route.mode },
+        outcome: r.outcome,
+        error: r.error,
+        modelVersion: r.modelVersion,
+        buildId: r.buildId,
+        usage: r.usage.map((u) => ({ model: u.model, role: u.role, inputTokens: u.inputTokens, outputTokens: u.outputTokens, cacheReadTokens: u.cacheReadTokens, costUsd: u.costUsd })),
+        costUsd: r.totalCostUsd,
+        toolCalls: r.toolCalls,
+        numericRemovals: r.numericRemovals,
+        timeline,
+        partial: events.length === 0,
+        truncated: false,
+      };
+      return json(res, 200, body);
     }
     if (method === 'POST' && path === '/v1/stream/ticket') {
       const ticket = id('tkt_', 24);
@@ -254,10 +380,12 @@ export function startServer(deps: ServerDeps) {
         const patch = await readBody<{ title?: string; archived?: boolean }>(req);
         if (patch.title !== undefined) t!.summary.title = patch.title.slice(0, 120) || t!.summary.title;
         if (patch.archived !== undefined) t!.summary.archived = patch.archived;
+        save(t!.summary.threadId);
         return json(res, 200, t!.summary);
       }
       if (method === 'DELETE') {
         t!.deleted = true;
+        save(t!.summary.threadId);
         return json(res, 204);
       }
     }
@@ -272,6 +400,7 @@ export function startServer(deps: ServerDeps) {
       const t = thread(who.id, threadId);
       if (t.summary.turns === 0 && t.summary.title === 'New conversation') t.summary.title = body.input.text.replace(/\s+/g, ' ').trim().slice(0, 80);
       t.summary.turns += 1;
+      save(threadId);
       const messageId = id('msg_', 8);
       const runId = `R-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomBytes(2).toString('hex')}`;
       const accepted = emit(threadId, { type: 'message.accepted', messageId, clientMessageId: body.clientMessageId, text: body.input.text } as Emit);
@@ -299,6 +428,11 @@ export function startServer(deps: ServerDeps) {
     const url = new URL(req.url ?? '/', `http://localhost:${port}`);
     const ticket = url.searchParams.get('ticket') ?? '';
     const owner = tickets.get(ticket);
+    if (gate && !gate.allowed(req)) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     if (url.pathname !== '/v1/stream' || !owner || !tickets.delete(ticket)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
@@ -349,7 +483,7 @@ export function startServer(deps: ServerDeps) {
         for (const r of runs.values()) r.abort.abort();
         for (const ws of sockets.keys()) ws.terminate();
         wss.close();
-        server.close(() => done());
+        server.close(() => void (store?.flush() ?? Promise.resolve()).then(() => done()));
       }),
   };
 }

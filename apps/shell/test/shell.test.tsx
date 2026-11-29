@@ -9,7 +9,6 @@ import { AnnouncerProvider, ToastProvider, TooltipProvider } from '@rdi/ui';
 import type { Session } from '@rdi/block-schemas';
 import { createStreamStore } from '@rdi/stream-client';
 import { SessionContext, type SessionValue } from '../src/session/SessionProvider.tsx';
-import { terminology } from '../src/session/terminology.ts';
 import { NavRail } from '../src/shell/NavRail.tsx';
 import { ConversationBar } from '../src/shell/ConversationBar.tsx';
 import { CommandPalette } from '../src/shell/CommandPalette.tsx';
@@ -17,12 +16,11 @@ import { RequireApp } from '../src/session/RequireApp.tsx';
 import { useUi } from '../src/shell/uiStore.ts';
 
 const baseSession: Session = {
-  user: { id: 'u1', name: 'Dana Lee', firstName: 'Dana', initials: 'DL', persona: 'Executive', title: 'CEO' },
-  tenant: { id: 't1', name: 'Harborview FCU', institutionType: 'credit_union' },
-  apps: ['home', 'conversations', 'reports', 'tables', 'rm', 'referrals', 'seg', 'callreport'],
-  permissions: { queryBrowser: false, dashboardAdmin: false },
-  slashCommands: ['/ask', '/brief', '/help', '/report', '/refer'],
-  flags: { voiceMediumConfirm: true, handsFree: false },
+  user: { id: 'u1', name: 'Priya Murthy', firstName: 'Priya', initials: 'PM', persona: 'principal', title: 'Head of School' },
+  tenant: { id: 't1', name: 'Murthy’s Academy', institutionType: 'school' },
+  apps: ['home', 'conversations', 'students', 'attendance', 'behavior', 'enrollment', 'earlywarning', 'dq'],
+  permissions: { queryBrowser: false },
+  flags: { handsFree: false },
   voice: { available: false, reason: 'Voice isn’t set up in this environment.', speakByDefault: true },
   build: { state: 'completed', asOf: '2026-10-26T04:10:00-04:00', buildId: 'b1' },
   timeouts: { idleMinutes: 15, absoluteHours: 12 },
@@ -37,7 +35,6 @@ function makeSession(over: Partial<Session> = {}, value: Partial<SessionValue> =
     stream: createStreamStore(),
     connection: { subscribe: vi.fn() } as unknown as SessionValue['connection'],
     connState: 'open',
-    terms: terminology(session.tenant.institutionType),
     can: (a) => apps.has(a),
     notifications: [],
     markRead: vi.fn(),
@@ -90,19 +87,12 @@ beforeEach(() => {
 });
 
 describe('navigation rail (FE-EXP-003)', () => {
-  it('shows only permitted, licensed apps', async () => {
+  it('shows only permitted apps', async () => {
     const { container } = renderShell(<NavRail />, makeSession());
     const nav = screen.getByRole('navigation', { name: 'Apps' });
-    expect(within(nav).getByRole('link', { name: 'Reports' })).toBeInTheDocument();
-    expect(within(nav).queryByRole('link', { name: 'Queries' })).toBeNull();
+    expect(within(nav).getByRole('link', { name: 'Attendance' })).toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'AI Settings' })).toBeNull();
     await noSeriousViolations(container);
-  });
-
-  it('never shows SEG to a bank tenant, whatever the session lists, and shows its Call Report (the FFIEC 051)', () => {
-    renderShell(<NavRail />, makeSession({ tenant: { ...baseSession.tenant, institutionType: 'bank' }, apps: ['home', 'reports', 'seg', 'callreport'] }));
-    const nav = screen.getByRole('navigation', { name: 'Apps' });
-    expect(within(nav).queryByRole('link', { name: 'SEG Management' })).toBeNull();
-    expect(within(nav).getByRole('link', { name: 'Call Report' })).toBeTruthy();
   });
 
   it('marks the active app for assistive technology', () => {
@@ -115,8 +105,8 @@ describe('navigation rail (FE-EXP-003)', () => {
     renderShell(<NavRail />, makeSession(), '/c/thr_1');
     expect(screen.queryByRole('navigation', { name: 'Apps' })).toBeNull();
     act(() => useUi.getState().setMobileNav(true));
-    await userEvent.click(screen.getByRole('link', { name: 'Reports' }));
-    expect(useUi.getState().workspace).toMatchObject({ kind: 'page', path: '/reports', label: 'Reports' });
+    await userEvent.click(screen.getByRole('link', { name: 'Attendance' }));
+    expect(useUi.getState().workspace).toMatchObject({ kind: 'page', path: '/attendance', label: 'Attendance' });
     expect(useUi.getState().mobileNavOpen).toBe(false);
   });
 });
@@ -124,7 +114,7 @@ describe('navigation rail (FE-EXP-003)', () => {
 describe('deep links never grant access (FE-ARCH-010)', () => {
   it('shows a no-access notice for apps outside the class', () => {
     renderShell(
-      <RequireApp app="queries">
+      <RequireApp app="admin">
         <p>secret grid</p>
       </RequireApp>,
       makeSession(),
@@ -135,35 +125,39 @@ describe('deep links never grant access (FE-ARCH-010)', () => {
 });
 
 describe('conversation bar (spec 6.7, 6.14, 6.15)', () => {
-  it('lists only permitted slash commands and completes one with Enter', async () => {
+  it('adds a student by name with @ and sends them as a typed reference', async () => {
     const user = userEvent.setup();
-    renderShell(<ConversationBar collapsedByDefault={false} />, makeSession());
+    const results = [
+      { kind: 'student', id: '1001', label: 'Maya Chen', detail: 'Grade 9 · 9A · 2026-27', link: '/students/1001' },
+      { kind: 'thread', id: 'thr_9', label: 'Maya attendance', link: '/c/thr_9' },
+    ];
+    const session = makeSession({}, { api: { search: vi.fn().mockResolvedValue(results), threads: vi.fn().mockResolvedValue([]), cancelRun: vi.fn() } as unknown as SessionValue['api'] });
+    renderShell(<ConversationBar collapsedByDefault={false} />, session);
     const input = screen.getByRole('combobox', { name: 'Ask DI' });
-    await user.type(input, '/r');
-    const options = screen.getAllByRole('option').map((o) => o.textContent);
-    expect(options.some((o) => o?.startsWith('/report'))).toBe(true);
-    expect(options.some((o) => o?.startsWith('/query'))).toBe(false);
-    await user.keyboard('{Enter}');
-    expect(input).toHaveValue('/report ');
+    await user.type(input, 'How is @Maya');
+    const option = await screen.findByRole('option', { name: /Maya Chen/ });
+    expect(screen.queryByRole('option', { name: /Maya attendance/ })).toBeNull();
+    await user.click(option);
+    expect(useUi.getState().contexts.new).toEqual([{ type: 'student', ref: '1001', label: 'Maya Chen' }]);
   });
 
   it('sends active context as typed references and starts a thread outside a conversation', async () => {
     const user = userEvent.setup();
     const session = makeSession();
-    useUi.getState().addContext('new', { type: 'table', ref: 'loan_accounts', label: 'Loan Accounts' });
+    useUi.getState().addContext('new', { type: 'student', ref: '1001', label: 'Maya Chen' });
     renderShell(<ConversationBar collapsedByDefault={false} />, session);
-    expect(screen.getByRole('list', { name: 'Context for the next message' })).toHaveTextContent('Loan Accounts');
-    await user.type(screen.getByRole('combobox', { name: 'Ask DI' }), 'Why did Northgate drop?{Enter}');
-    await waitFor(() => expect(session.startThread).toHaveBeenCalledWith('Why did Northgate drop?', [{ type: 'table', ref: 'loan_accounts', label: 'Loan Accounts' }], expect.objectContaining({ channel: 'text' })));
+    expect(screen.getByRole('list', { name: 'Context for the next message' })).toHaveTextContent('Maya Chen');
+    await user.type(screen.getByRole('combobox', { name: 'Ask DI' }), 'Why is attendance down?{Enter}');
+    await waitFor(() => expect(session.startThread).toHaveBeenCalledWith('Why is attendance down?', [{ type: 'student', ref: '1001', label: 'Maya Chen' }], expect.objectContaining({ channel: 'text' })));
     // The chip follows the question into its new thread.
     expect(useUi.getState().contexts.thr_new).toHaveLength(1);
   });
 
   it('removes a context chip by its remove button', async () => {
     const user = userEvent.setup();
-    useUi.getState().addContext('new', { type: 'hierarchy_node', ref: 'loc:westport', label: 'Branch: Westport' });
+    useUi.getState().addContext('new', { type: 'grade', ref: '9', label: 'Grade 9' });
     renderShell(<ConversationBar collapsedByDefault={false} />, makeSession());
-    await user.click(screen.getByRole('button', { name: 'Remove context Branch: Westport' }));
+    await user.click(screen.getByRole('button', { name: 'Remove context Grade 9' }));
     expect(screen.queryByRole('list', { name: 'Context for the next message' })).toBeNull();
   });
 
@@ -179,7 +173,7 @@ describe('conversation bar (spec 6.7, 6.14, 6.15)', () => {
     expect(screen.getByText(/Reconnecting. Your message stays here/)).toBeInTheDocument();
   });
 
-  it('starts collapsed on classic views and expands on request (FE-EXP-002)', async () => {
+  it('starts collapsed on module pages and expands on request (FE-EXP-002)', async () => {
     const user = userEvent.setup();
     const { container } = renderShell(<ConversationBar collapsedByDefault />, makeSession());
     await user.click(screen.getByRole('button', { name: /Give DI a task or ask about this page/ }));
@@ -187,9 +181,9 @@ describe('conversation bar (spec 6.7, 6.14, 6.15)', () => {
     await noSeriousViolations(container);
   });
 
-  it('uses customer wording for bank tenants (FE-DS-050)', () => {
-    renderShell(<ConversationBar collapsedByDefault={false} />, makeSession({ tenant: { ...baseSession.tenant, institutionType: 'bank' } }));
-    expect(screen.getByRole('combobox', { name: 'Ask DI' })).toHaveAttribute('placeholder', expect.stringContaining('customer'));
+  it('uses student wording (FE-DS-050)', () => {
+    renderShell(<ConversationBar collapsedByDefault={false} />, makeSession());
+    expect(screen.getByRole('combobox', { name: 'Ask DI' })).toHaveAttribute('placeholder', expect.stringContaining('student'));
   });
 });
 
@@ -199,65 +193,62 @@ describe('command palette (FE-EXP-130, FE-SRCH-003)', () => {
     const session = makeSession();
     renderShell(<CommandPalette />, session);
     useUi.getState().setPalette(true);
-    const input = await screen.findByPlaceholderText(/Search reports, tables, members/);
-    await user.type(input, 'how many members joined last week');
+    const input = await screen.findByPlaceholderText(/Search students/);
+    await user.type(input, 'how many students enrolled this year');
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(session.startThread).toHaveBeenCalledWith('how many members joined last week'));
+    await waitFor(() => expect(session.startThread).toHaveBeenCalledWith('how many students enrolled this year'));
   });
 
-  it('lists permitted apps and commands to jump to', async () => {
+  it('lists permitted apps to jump to', async () => {
     renderShell(<CommandPalette />, makeSession());
     useUi.getState().setPalette(true);
-    expect(await screen.findByRole('option', { name: 'Reports' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Queries' })).toBeNull();
-    expect(screen.getByRole('option', { name: /\/refer/ })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'Attendance' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'AI Settings' })).toBeNull();
   });
 
   it('keeps groups in one order with Ask DI last, and Enter opens the best match', async () => {
     const user = userEvent.setup();
     const results = [
-      { kind: 'employee', id: 'e1', label: 'J. Ortiz', detail: 'MSR · Westport', link: '/m/gi/scorecard/e1' },
-      { kind: 'branch', id: 'b1', label: 'Westport', detail: 'Branch', link: '/c/new?q=Brief' },
-      { kind: 'report', id: 'r1', label: 'Westport growth', detail: 'Reports / Retail', link: '/reports/r1' },
+      { kind: 'thread', id: 'thr_1', label: 'Chen attendance', link: '/c/thr_1' },
+      { kind: 'student', id: '1001', label: 'Maya Chen', detail: 'Grade 9 · 9A · 2026-27', link: '/students/1001' },
     ];
     const session = makeSession({}, { api: { search: vi.fn().mockResolvedValue(results), threads: vi.fn().mockResolvedValue([]), cancelRun: vi.fn() } as unknown as SessionValue['api'] });
     renderShell(<CommandPalette />, session);
     useUi.getState().setPalette(true);
-    await user.type(await screen.findByPlaceholderText(/Search reports/), 'westport');
-    await screen.findByRole('option', { name: /Westport growth/ });
+    await user.type(await screen.findByPlaceholderText(/Search students/), 'chen');
+    await screen.findByRole('option', { name: /Maya Chen/ });
     const headings = [...document.querySelectorAll('[cmdk-group-heading]')].map((h) => h.textContent);
-    expect(headings.slice(0, 4)).toEqual(['Reports', 'Branches', 'Employees', 'Ask DI']);
+    expect(headings.slice(0, 3)).toEqual(['Students', 'Conversations', 'Ask DI']);
     expect(headings.at(-1)).toBe('Ask DI');
     expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByRole('option')[0]).toHaveTextContent('Westport growth');
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('Maya Chen');
   });
 
-  it('puts a matching page first, above a member whose number matches, and finds pages by other words', async () => {
+  it('puts a matching page first, above a student, and finds pages by other words', async () => {
     const user = userEvent.setup();
-    const results = [{ kind: 'member', id: 'm1', label: 'Ivan Taylor', detail: '…5300 · Westport', link: '/members/m1' }];
-    const session = makeSession({ apps: [...baseSession.apps, 'callreport', 'gi'] }, { api: { search: vi.fn().mockResolvedValue(results), threads: vi.fn().mockResolvedValue([]), cancelRun: vi.fn() } as unknown as SessionValue['api'] });
+    const results = [{ kind: 'student', id: '1002', label: 'Ivan Absentee', detail: 'Grade 10 · 10B · 2026-27', link: '/students/1002' }];
+    const session = makeSession({}, { api: { search: vi.fn().mockResolvedValue(results), threads: vi.fn().mockResolvedValue([]), cancelRun: vi.fn() } as unknown as SessionValue['api'] });
     renderShell(<CommandPalette />, session);
     useUi.getState().setPalette(true);
-    const input = await screen.findByPlaceholderText(/Search reports/);
-    await user.type(input, '5300');
-    await screen.findByRole('option', { name: /Ivan Taylor/ });
-    // The page is "Call Report" for both forms; "5300" still finds it first.
-    expect(screen.getAllByRole('option')[0]).toHaveTextContent('Call Report');
+    const input = await screen.findByPlaceholderText(/Search students/);
+    await user.type(input, 'absent');
+    await screen.findByRole('option', { name: /Ivan Absentee/ });
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('Attendance');
     expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
     await user.clear(input);
-    await user.type(input, 'payouts');
-    expect(await screen.findByRole('option', { name: /Goals & Incentives/ })).toBeInTheDocument();
+    await user.type(input, 'watch list');
+    expect(await screen.findByRole('option', { name: /Early Warning/ })).toBeInTheDocument();
   });
 
   it('asks DI on Enter when the text is a question, even with a match', async () => {
     const user = userEvent.setup();
-    const results = [{ kind: 'table', id: 't1', label: 'Loan Accounts', detail: 'Tables / Curated', link: '/tables/loan_accounts' }];
+    const results = [{ kind: 'student', id: '1001', label: 'Maya Chen', detail: 'Grade 9 · 9A · 2026-27', link: '/students/1001' }];
     const session = makeSession({}, { api: { search: vi.fn().mockResolvedValue(results), threads: vi.fn().mockResolvedValue([]), cancelRun: vi.fn() } as unknown as SessionValue['api'] });
     renderShell(<CommandPalette />, session);
     useUi.getState().setPalette(true);
-    await user.type(await screen.findByPlaceholderText(/Search reports/), 'why did loans drop');
+    await user.type(await screen.findByPlaceholderText(/Search students/), 'why did maya chen miss school');
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(session.startThread).toHaveBeenCalledWith('why did loans drop'));
+    await waitFor(() => expect(session.startThread).toHaveBeenCalledWith('why did maya chen miss school'));
   });
 
   it('shows that it is searching before the first answer arrives', async () => {
@@ -265,7 +256,7 @@ describe('command palette (FE-EXP-130, FE-SRCH-003)', () => {
     const session = makeSession({}, { api: { search: vi.fn(() => new Promise(() => {})), threads: vi.fn().mockResolvedValue([]), cancelRun: vi.fn() } as unknown as SessionValue['api'] });
     renderShell(<CommandPalette />, session);
     useUi.getState().setPalette(true);
-    await user.type(await screen.findByPlaceholderText(/Search reports/), 'zzq');
+    await user.type(await screen.findByPlaceholderText(/Search students/), 'zzq');
     expect(await screen.findByText('Searching…')).toBeInTheDocument();
   });
 });

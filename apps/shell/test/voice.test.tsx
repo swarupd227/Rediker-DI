@@ -11,7 +11,7 @@ import { VoiceOverlay } from '../src/voice/VoiceOverlay.tsx';
 import type { VoiceClient, VoiceState } from '../src/voice/voiceClient.ts';
 
 function withVoice(ui: ReactElement, state: Partial<VoiceState>, value: Partial<VoiceValue> = {}) {
-  const store = createStore<VoiceState>(() => ({ phase: 'idle', partial: '', level: 0, caption: '', error: null, noisy: false, readBacks: [], ...state }));
+  const store = createStore<VoiceState>(() => ({ phase: 'idle', partial: '', level: 0, caption: '', error: null, noisy: false, ...state }));
   const v: VoiceValue = {
     available: true,
     client: { store } as unknown as VoiceClient,
@@ -40,9 +40,9 @@ describe('voice overlay', () => {
 
   it('shows a visible Listening indicator with what is being heard (FE-VOICE-072)', async () => {
     const onStop = vi.fn();
-    const { container } = withVoice(overlay({ onStop }), { phase: 'listening', partial: 'show loan growth', level: 0.1 });
+    const { container } = withVoice(overlay({ onStop }), { phase: 'listening', partial: 'show attendance by grade', level: 0.1 });
     expect(screen.getByRole('status')).toHaveTextContent('Listening');
-    expect(screen.getByText('“show loan growth”')).toBeInTheDocument();
+    expect(screen.getByText('“show attendance by grade”')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Stop listening' }));
     expect(onStop).toHaveBeenCalled();
     await noSeriousViolations(container);
@@ -51,8 +51,8 @@ describe('voice overlay', () => {
   it('shows the understood text with Edit and a Send countdown (FE-VOICE-050)', async () => {
     const onSend = vi.fn();
     const onEdit = vi.fn();
-    withVoice(overlay({ review: { text: 'Show loan growth for Q3 versus Q2', reason: 'countdown', secondsLeft: 2 }, onSend, onEdit }), { phase: 'idle' });
-    expect(screen.getByText('Show loan growth for Q3 versus Q2')).toBeInTheDocument();
+    withVoice(overlay({ review: { text: 'Show attendance for Q3 versus Q2', reason: 'countdown', secondsLeft: 2 }, onSend, onEdit }), { phase: 'idle' });
+    expect(screen.getByText('Show attendance for Q3 versus Q2')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Send (2)' }));
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(onSend).toHaveBeenCalled();
@@ -60,30 +60,30 @@ describe('voice overlay', () => {
   });
 
   it('asks the user to check low-confidence text and spoken numbers before sending', () => {
-    const { rerender } = withVoice(overlay({ review: { text: 'Show member …4521', reason: 'identifier' } }), {});
+    const { rerender } = withVoice(overlay({ review: { text: 'Show student …4521', reason: 'identifier' } }), {});
     expect(screen.getByText(/used only to find the record on screen/)).toBeInTheDocument();
-    rerender(<TooltipProvider><VoiceContext.Provider value={{ available: true, client: null, speak: true, setSpeak: vi.fn(), rate: 1, setRate: vi.fn(), finals: createStore(() => ({ seq: 0, final: null })) }}>{overlay({ review: { text: 'Shoe loans', reason: 'confidence' } })}</VoiceContext.Provider></TooltipProvider>);
+    rerender(<TooltipProvider><VoiceContext.Provider value={{ available: true, client: null, speak: true, setSpeak: vi.fn(), rate: 1, setRate: vi.fn(), finals: createStore(() => ({ seq: 0, final: null })) }}>{overlay({ review: { text: 'Shoe attendants', reason: 'confidence' } })}</VoiceContext.Provider></TooltipProvider>);
     expect(screen.getByText('Is this right? Check it before sending.')).toBeInTheDocument();
   });
 
-  it('offers who a spoken member number could be, to pick on screen (spec 7.9)', async () => {
+  it('offers who a spoken student number could be, to pick on screen (spec 7.9)', async () => {
     const onChoose = vi.fn();
     const matches = [
-      { kind: 'member' as const, id: 'mbr_q-LFkkQn1x8UPxgUqaaGUQ', label: 'Suzanne Jackson', detail: '…4521 · Westport', link: '/members/mbr_q-LFkkQn1x8UPxgUqaaGUQ' },
-      { kind: 'member' as const, id: 'mbr_haDJnXeIiJuitTIdeziXRw', label: 'Ivan Taylor', detail: '…4521 · Westport', link: '/members/mbr_haDJnXeIiJuitTIdeziXRw' },
+      { kind: 'student' as const, id: '1001', label: 'Maya Chen', detail: 'Grade 9 · 9A · 2026-27', link: '/students/1001' },
+      { kind: 'student' as const, id: '1002', label: 'Ivan Taylor', detail: 'Grade 10 · 10B · 2026-27', link: '/students/1002' },
     ];
-    const { container, rerender } = withVoice(overlay({ review: { text: 'Pull up member …4521', reason: 'identifier', matches: null } }), {});
+    const { container, rerender } = withVoice(overlay({ review: { text: 'Pull up student …4521', reason: 'identifier', matches: null } }), {});
     expect(screen.getByRole('status')).toHaveTextContent('Looking up who that is…');
-    rerender(<TooltipProvider><VoiceContext.Provider value={{ available: true, client: null, speak: true, setSpeak: vi.fn(), rate: 1, setRate: vi.fn(), finals: createStore(() => ({ seq: 0, final: null })) }}>{overlay({ review: { text: 'Pull up member …4521', reason: 'identifier', matches }, onChoose })}</VoiceContext.Provider></TooltipProvider>);
+    rerender(<TooltipProvider><VoiceContext.Provider value={{ available: true, client: null, speak: true, setSpeak: vi.fn(), rate: 1, setRate: vi.fn(), finals: createStore(() => ({ seq: 0, final: null })) }}>{overlay({ review: { text: 'Pull up student …4521', reason: 'identifier', matches }, onChoose })}</VoiceContext.Provider></TooltipProvider>);
     expect(screen.getByText('Did you mean:')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Suzanne Jackson/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Maya Chen/ }));
     expect(onChoose).toHaveBeenCalledWith(matches[0]);
     await noSeriousViolations(container);
   });
 
   it('captions the sentence being spoken and lets the user turn speech off', async () => {
-    const { v } = withVoice(overlay(), { phase: 'speaking', caption: 'Loan balances grew 2.4 percent in Q3.' });
-    expect(screen.getByText('Loan balances grew 2.4 percent in Q3.')).toBeInTheDocument();
+    const { v } = withVoice(overlay(), { phase: 'speaking', caption: 'Attendance rose 0.9 percent this year.' });
+    expect(screen.getByText('Attendance rose 0.9 percent this year.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Answers are spoken. Turn off' }));
     expect(v.setSpeak).toHaveBeenCalledWith(false);
   });

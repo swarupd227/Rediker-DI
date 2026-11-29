@@ -1,4 +1,4 @@
-// Semantic catalog search (from DI Next, spec 16.8 "Resolve"). Keyword and synonym matching over metric
+// Semantic catalog search (spec 16.8 "Resolve"). Keyword and synonym matching over metric
 // and dimension definitions plus dimension values. The spec's hybrid vector search is a later
 // addition; this keeps the same contract: ranked items with IDs, at most 12 (AI-ARC-041).
 import type { SemanticModel } from './model.ts';
@@ -43,7 +43,7 @@ export interface CatalogHints {
   known?: string[];
   /** Metrics that read a property the question names, once per property: one that reads two named properties gains twice. */
   metrics?: string[];
-  /** Words to add only when nothing matches without them: the class of a value named alone ("CDs" is a share). */
+  /** Words to add only when nothing matches without them: the class of a value named alone ("kinder" is a grade level). */
   fallback?: string[];
 }
 
@@ -53,8 +53,8 @@ const HINT_BOOST = 2.5;
 const STOP = new Set(['the', 'a', 'an', 'of', 'for', 'by', 'in', 'on', 'to', 'and', 'or', 'what', 'how', 'is', 'are', 'was', 'were', 'our', 'my', 'me', 'show', 'give', 'tell', 'did', 'do', 'does', 'vs', 'versus', 'compared', 'with', 'last', 'this', 'per', 'each', 'all', 'at', 'from', 'over', 'which', 'many', 'much',
   // Everyday grammar, so "How many students do we have?" is not refused for "we" and "have".
   'we', 'us', 'i', 'you', 'your', 'they', 'their', 'it', 'its', 'have', 'has', 'had', 'got', 'get', 'be', 'been', 'being', 'there', 'that', 'these', 'those', 'any', 'so', 'just', 'right', 'whats', 'hows', 'currently',
-  // Words of a follow-up ("break that down", "why did deposits move", "which branch drove that"): they ask
-  // about a figure already on screen, they don't name a new one. ("Behind" stays: loans behind are delinquent.)
+  // Words of a follow-up ("break that down", "why did attendance move", "which grade drove that"): they ask
+  // about a figure already on screen, they don't name a new one. ("Behind" stays: students behind in credits are a real ask.)
   'break', 'broken', 'down', 'why', 'move', 'moved', 'moves', 'moving', 'drove', 'drive', 'drives', 'driving', 'driven', 'caused', 'now', 'same', 'instead', 'again',
   // Question words and fillers, so a refusal names the subject, never "if" or "happen".
   'if', 'when', 'where', 'why', 'who', 'would', 'could', 'should', 'can', 'will', 'happen', 'happens', 'happened', 'please', 'about', 'like', 'look', 'looks', 'see', 'into', 'up', 'out', 'than', 'then', 'now', 'today', 'trend', 'trending', 'trended', 'trends']);
@@ -101,7 +101,7 @@ export function searchCatalog(model: SemanticModel, asked: string, dimensionValu
       name: m.name,
       label: m.label,
       description: m.description,
-      // "Certificate share" isn't "certificates maturing": a metric that names its key words needs one.
+      // "Attendance rate" isn't "attendance codes": a metric that names its key words needs one.
       score: m.requiresAny.length && !m.requiresAny.some((w) => query.toLowerCase().includes(w)) ? 0 : scoreItem(qt, query, m) + HINT_BOOST * (boosted.get(m.name) ?? 0),
       dimensionsAllowed: m.dimensionsAllowed,
       trendable: m.dimensionsAllowed.includes('school_year'),
@@ -114,7 +114,7 @@ export function searchCatalog(model: SemanticModel, asked: string, dimensionValu
     .filter((h) => h.score > 0)
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
     .slice(0, 4);
-  // Named values ("Westport", "auto", "certificates") become filter candidates.
+  // Named values ("Grade 9", "tardy", "dress code") become filter candidates.
   const lower = ` ${query.toLowerCase().replace(/[^a-z0-9&\s]/g, ' ')} `;
   const values: ValueHit[] = [];
   for (const [dimension, list] of Object.entries(dimensionValues)) {
@@ -123,7 +123,7 @@ export function searchCatalog(model: SemanticModel, asked: string, dimensionValu
       if (lower.includes(` ${v} `) || lower.includes(` ${stem(v)} `) || lower.includes(` ${v}s `)) values.push({ dimension, value });
     }
   }
-  // A score alone can be carried by one generic word ("share" in "wallet share"). The question must
+  // A score alone can be carried by one generic word ("rate" in "retention rate"). The question must
   // also be mostly made of words the catalog understands, or the agent says it cannot map it.
   const known = vocabulary(model, dimensionValues);
   const understood = new Set((hints.known ?? []).flatMap((w) => tokens(w)));

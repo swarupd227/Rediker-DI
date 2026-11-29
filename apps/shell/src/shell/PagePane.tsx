@@ -12,19 +12,9 @@ import { useUi } from './uiStore.ts';
 import styles from './PagePane.module.css';
 
 const load = <K extends string>(open: () => Promise<Record<K, () => ReactNode>>, name: K) => lazy(() => open().then((m) => ({ default: m[name] })));
-const TablesPage = load(() => import('../pages/TablesPage.tsx'), 'TablesPage');
-const TablePage = load(() => import('../pages/TablesPage.tsx'), 'TablePage');
-const ReportsPage = load(() => import('../pages/ReportsPage.tsx'), 'ReportsPage');
-const ReportPage = load(() => import('../pages/ReportsPage.tsx'), 'ReportPage');
-const ReferralsPage = load(() => import('../pages/ReferralsPage.tsx'), 'ReferralsPage');
-const GoalsPage = load(() => import('../pages/GoalsPage.tsx'), 'GoalsPage');
-const PipelinePage = load(() => import('../pages/PipelinePage.tsx'), 'PipelinePage');
-const MemberPage = load(() => import('../pages/MemberPage.tsx'), 'MemberPage');
 const AppViewPage = lazy(() => import('../pages/AppViewPage.tsx').then((m) => ({ default: m.AppViewPage })));
-const CalendarPage = load(() => import('../pages/AppViewPage.tsx'), 'CalendarPage');
-const FilesPage = load(() => import('../pages/AppViewPage.tsx'), 'FilesPage');
-const QueriesPage = load(() => import('../pages/AppViewPage.tsx'), 'QueriesPage');
-const MembersPage = load(() => import('../pages/AppViewPage.tsx'), 'MembersPage');
+const StudentsPage = load(() => import('../pages/AppViewPage.tsx'), 'StudentsPage');
+const StudentPage = load(() => import('../pages/AppViewPage.tsx'), 'StudentPage');
 
 /** Blank router state, so the pane's own routes aren't read as children of the conversation's. */
 const NO_ROUTE = { outlet: null, matches: [], isDataRoute: false };
@@ -94,44 +84,15 @@ function Inside({ label, threadId, leave }: { label: string; threadId?: string; 
         <PaneBoundary route={here}>
           <Suspense fallback={<Skeleton height="320px" radius="md" />}>
             <Routes>
-              <Route path="/tables" element={guard('tables', <TablesPage />)} />
-              <Route path="/tables/:tableId" element={guard('tables', <TablePage />)} />
-              <Route path="/reports" element={guard('reports', <ReportsPage />)} />
-              <Route path="/reports/:templateId" element={guard('reports', <ReportPage />)} />
-              <Route path="/workflows/referrals/*" element={guard('referrals', <ReferralsPage />)} />
-              <Route path="/workflows/builder/*" element={guard('wfbuilder', <AppViewPage app="wfbuilder" />)} />
-              <Route path="/workflows/*" element={guard('workflows', <AppViewPage app="workflows" />)} />
-              <Route path="/calendar/*" element={guard('calendar', <CalendarPage />)} />
-              <Route path="/files/*" element={guard('files', <FilesPage />)} />
-              <Route path="/datalogs/*" element={guard('datalogs', <AppViewPage app="datalogs" />)} />
-              <Route path="/queries/*" element={guard('queries', <QueriesPage />)} />
-              <Route path="/tasks/*" element={guard('tasks', <AppViewPage app="tasks" />)} />
+              <Route path="/students" element={guard('students', <StudentsPage />)} />
+              <Route path="/students/:enrollmentId" element={guard('students', <StudentPage />)} />
+              <Route path="/attendance/*" element={guard('attendance', <AppViewPage app="attendance" />)} />
+              <Route path="/behavior/*" element={guard('behavior', <AppViewPage app="behavior" />)} />
+              <Route path="/enrollment/*" element={guard('enrollment', <AppViewPage app="enrollment" />)} />
+              <Route path="/academics/*" element={guard('academics', <AppViewPage app="academics" />)} />
+              <Route path="/contacts/*" element={guard('contacts', <AppViewPage app="contacts" />)} />
+              <Route path="/earlywarning/*" element={guard('earlywarning', <AppViewPage app="earlywarning" />)} />
               <Route path="/dq/*" element={guard('dq', <AppViewPage app="dq" />)} />
-              <Route path="/integrations/mappings" element={guard('integrations', <AppViewPage app="coremap" />)} />
-              <Route path="/integrations/*" element={guard('integrations', <AppViewPage app="integrations" />)} />
-              <Route path="/admin/classes/*" element={guard('classes', <AppViewPage app="classes" />)} />
-              <Route path="/admin/users/*" element={guard('users', <AppViewPage app="users" />)} />
-              <Route path="/admin/*" element={guard('admin', <AppViewPage app="admin" />)} />
-              <Route path="/members" element={guard('rm', <MembersPage />)} />
-              <Route path="/customers" element={guard('rm', <MembersPage />)} />
-              <Route path="/members/:ref" element={guard('rm', <MemberPage />)} />
-              <Route path="/customers/:ref" element={guard('rm', <MemberPage />)} />
-              <Route path="/m/lap/*" element={guard('lap', <PipelinePage />)} />
-              <Route path="/m/gi/*" element={guard('gi', <GoalsPage />)} />
-              <Route path="/m/campaigns/*" element={guard('campaigns', <AppViewPage app="campaigns" />)} />
-              <Route path="/m/onboarding/*" element={guard('onboarding', <AppViewPage app="onboarding" />)} />
-              <Route path="/m/compliance/*" element={guard('compliance', <AppViewPage app="compliance" />)} />
-              <Route path="/m/predictive/*" element={guard('predictive', <AppViewPage app="predictive" />)} />
-              <Route path="/m/indirect/*" element={guard('indirect', <AppViewPage app="indirect" />)} />
-              <Route path="/m/prospecting/*" element={guard('prospecting', <AppViewPage app="prospecting" />)} />
-              <Route path="/m/seg/*" element={guard('seg', <AppViewPage app="seg" />)} />
-              <Route path="/m/callreport/*" element={guard('callreport', <AppViewPage app="callreport" />)} />
-              <Route path="/m/irr/*" element={guard('irr', <AppViewPage app="irr" />)} />
-              <Route path="/m/delinquency/*" element={guard('delinquency', <AppViewPage app="delinquency" />)} />
-              <Route path="/m/liquidity/*" element={guard('liquidity', <AppViewPage app="liquidity" />)} />
-              <Route path="/m/membership/*" element={guard('membership', <AppViewPage app="membership" />)} />
-              <Route path="/m/cfo/*" element={guard('cfo', <AppViewPage app="cfo" />)} />
-              <Route path="/m/gl/*" element={guard('gl', <AppViewPage app="gl" />)} />
               <Route path="*" element={<Leave to={leave} />} />
             </Routes>
           </Suspense>

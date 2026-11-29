@@ -13,7 +13,6 @@ import {
   Sparkles,
   Table2,
   TriangleAlert,
-  Workflow,
 } from 'lucide-react';
 import { Chip, IconButton, Menu } from '@rdi/ui';
 import type { Block, BlockAction, Source } from '@rdi/block-schemas';
@@ -38,7 +37,6 @@ const sourceIcon: Record<Source['kind'], ReactNode> = {
   template: <LayoutTemplate size={12} aria-hidden />,
   model: <Sparkles size={12} aria-hidden />,
   file: <FileText size={12} aria-hidden />,
-  workflow: <Workflow size={12} aria-hidden />,
 };
 
 /** Primary actions show as icon buttons; the rest go to the overflow menu. */
@@ -53,7 +51,7 @@ export interface BlockFrameProps {
   bare?: boolean;
   /** Extra controls for the header, e.g. the chart/table view toggle. */
   headerExtra?: ReactNode;
-  tone?: 'default' | 'approval' | 'prose';
+  tone?: 'default' | 'prose';
   children: ReactNode;
 }
 
@@ -80,7 +78,7 @@ export function BlockFrame({ block, status = 'complete', progressText, bare, hea
 
   return (
     <article
-      className={clsx(styles.frame, tone === 'approval' && styles.approval, tone === 'prose' && styles.prose)}
+      className={clsx(styles.frame, tone === 'prose' && styles.prose)}
       aria-labelledby={title ? headingId : undefined}
       aria-label={title ? undefined : `${block.provenance.agent} result`}
       aria-busy={status === 'loading' || status === 'streaming' || undefined}
@@ -127,8 +125,8 @@ export function BlockFrame({ block, status = 'complete', progressText, bare, hea
       {block.freshness.stale && (
         <p className={styles.stale} role="note">
           <TriangleAlert size={14} aria-hidden />
-          {/* The date comes from the data itself: never "last night", which is wrong once a build is days old. */}
-          {/* Without a build id the date is a source's own load (the loan system's), not a DI build. */}
+          {/* The date comes from the data itself: never "last night", which is wrong once a snapshot is days old. */}
+          {/* Without a build id the date is a source's own load, not a DI build. */}
           From the {block.freshness.asOf ? formatDay(new Date(`${block.freshness.asOf.slice(0, 10)}T12:00:00Z`)) : 'last'} {block.freshness.buildId ? 'build. No newer build has finished.' : 'load. No newer load has arrived.'}
         </p>
       )}
@@ -157,7 +155,7 @@ export function BlockFrame({ block, status = 'complete', progressText, bare, hea
 function Footer({ block, status }: { block: Block; status: FrameStatus }) {
   const host = useBlockHost();
   const sources = host.hideSources ? [] : block.provenance.sources;
-  const showFreshness = block.freshness.kind === 'nightly_build' && block.type !== 'notice' && block.freshness.buildId !== host.pageBuildId;
+  const showFreshness = block.freshness.kind === 'snapshot' && block.type !== 'notice' && block.freshness.buildId !== host.pageBuildId;
   if (status === 'loading' || (!sources.length && !showFreshness)) return null;
   return (
     <footer className={styles.footer}>

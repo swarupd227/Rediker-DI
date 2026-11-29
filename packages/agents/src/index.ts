@@ -1,3 +1,4 @@
+export * from './aiConnection.ts';
 export * from './analytics.ts';
 export * from './answer.ts';
 export * from './audit.ts';

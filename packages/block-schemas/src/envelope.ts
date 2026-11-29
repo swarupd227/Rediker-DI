@@ -8,20 +8,8 @@ export const BLOCK_TYPES = [
   'kpi_group',
   'chart',
   'table',
-  'pivot',
-  'member_card',
-  'member_360',
   'list',
-  'form',
-  'approval_card',
   'plan_steps',
-  'timeline',
-  'map',
-  'funnel',
-  'lineage_graph',
-  'report_canvas',
-  'file_drop',
-  'sql_view',
   'definition_card',
   'notice',
 ] as const;
@@ -33,7 +21,7 @@ export const riskTier = z.enum(['read', 'low', 'medium', 'high']);
 export type RiskTier = z.infer<typeof riskTier>;
 
 export const source = z.object({
-  kind: z.enum(['table', 'view', 'metric', 'report', 'template', 'model', 'file', 'workflow']),
+  kind: z.enum(['table', 'view', 'metric', 'report', 'template', 'model', 'file']),
   label: z.string().max(80),
   ref: z.string().optional(),
   accessible: z.boolean().optional(),
@@ -52,10 +40,10 @@ export const provenance = z.object({
 export type Provenance = z.infer<typeof provenance>;
 
 export const freshness = z.object({
-  kind: z.enum(['nightly_build', 'workflow_event', 'static', 'none']),
+  kind: z.enum(['snapshot', 'static', 'none']),
   asOf: z.iso.datetime({ offset: true }).optional(),
   buildId: z.string().optional(),
-  /** Set when last night's build has not completed and this block shows an older build (spec 10.5). */
+  /** Set when the latest snapshot load has not completed and this block shows an older one (spec 10.5). */
   stale: z.boolean().optional(),
 });
 export type Freshness = z.infer<typeof freshness>;

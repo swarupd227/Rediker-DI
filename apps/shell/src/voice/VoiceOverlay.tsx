@@ -14,7 +14,7 @@ export interface TranscriptReview {
   reason: 'countdown' | 'confidence' | 'identifier';
   /** Seconds left before it sends itself, for the countdown. */
   secondsLeft?: number;
-  /** People a spoken member number could mean; null while the lookup runs (spec 7.9). */
+  /** Students a spoken student number could mean; null while the lookup runs (spec 7.9). */
   matches?: SearchResult[] | null;
 }
 

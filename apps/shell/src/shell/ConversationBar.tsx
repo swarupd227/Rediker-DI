@@ -1,18 +1,16 @@
-// The single input for text, push-to-talk voice and (later) files, with the active context chips
-// (spec 6.2, 6.7, 6.14). "/" lists slash commands; "@" adds a context reference by name.
+// The single input for text and push-to-talk voice, with the active context chips
+// (spec 6.2, 6.7, 6.14). "@" adds a student to the question by name.
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useStore } from 'zustand';
 import clsx from 'clsx';
-import { ArrowUp, AtSign, AudioLines, FileBarChart, Landmark, MapPin, MessageSquare, Mic, MicOff, Paperclip, Slash, Sparkles, Square, Table2, UserRound, WifiOff } from 'lucide-react';
+import { ArrowUp, AtSign, AudioLines, GraduationCap, MessageSquare, Mic, MicOff, Sparkles, Square, Table2, WifiOff } from 'lucide-react';
 import { Chip, IconButton, useAnnouncer } from '@rdi/ui';
-import type { ApprovalCardBlock, ContextRef, SearchResult, SearchResultKind } from '@rdi/block-schemas';
-import { classifyConfirmation } from '@rdi/voice/language';
+import type { ContextRef, SearchResult } from '@rdi/block-schemas';
 import { useSession } from '../session/SessionProvider.tsx';
 import { useVoice, useVoiceState } from '../voice/VoiceProvider.tsx';
 import { VoiceOverlay, type TranscriptReview } from '../voice/VoiceOverlay.tsx';
 import type { FinalTranscript } from '../voice/voiceClient.ts';
-import { SLASH_HELP } from './commands.ts';
 import { useUi } from './uiStore.ts';
 import { useBreakpoint } from './useBreakpoint.ts';
 import styles from './ConversationBar.module.css';
@@ -20,18 +18,12 @@ import styles from './ConversationBar.module.css';
 const EMPTY: ContextRef[] = [];
 
 const contextIcon: Partial<Record<ContextRef['type'], ReactNode>> = {
-  member: <UserRound size={12} aria-hidden />,
-  hierarchy_node: <MapPin size={12} aria-hidden />,
+  student: <GraduationCap size={12} aria-hidden />,
   table: <Table2 size={12} aria-hidden />,
-  report: <FileBarChart size={12} aria-hidden />,
   block: <Sparkles size={12} aria-hidden />,
 };
 
-const resultToContext = (r: SearchResult): ContextRef | null => {
-  const map: Partial<Record<SearchResultKind, ContextRef['type']>> = { member: 'member', branch: 'hierarchy_node', employee: 'employee', report: 'report', table: 'table', view: 'table', workflow: 'workflow_item' };
-  const type = map[r.kind];
-  return type ? { type, ref: r.id, label: r.kind === 'branch' ? `Branch: ${r.label}` : r.label } : null;
-};
+const resultToContext = (r: SearchResult): ContextRef | null => (r.kind === 'student' ? { type: 'student', ref: r.id, label: r.label } : null);
 
 type Suggestion = { id: string; label: string; detail?: string; icon: ReactNode; apply: () => void };
 
@@ -43,7 +35,7 @@ const HOLD_MS = 450;
 const MIN_CONFIDENCE = 0.6;
 
 export function ConversationBar({ threadId, collapsedByDefault, hero = false, draft }: { threadId?: string; collapsedByDefault: boolean; hero?: boolean; draft?: string }) {
-  const { session, api, send, startThread, stream, connState, terms } = useSession();
+  const { session, api, send, startThread, stream, connState } = useSession();
   const { announce } = useAnnouncer();
   const navigate = useNavigate();
   const bp = useBreakpoint();
@@ -66,15 +58,11 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
     const t = threadId ? s.threads[threadId] : undefined;
     return t?.turns.findLast((x) => x.kind === 'agent' && x.state === 'running') as { runId: string } | undefined;
   });
-  // A task waiting on an approval card isn't working: the bar offers a follow-up, not Stop. The card's
-  // own buttons decide the task, and Esc still stops it.
-  const waitingOnYou = useStore(stream.store, (s) => Boolean(threadId && s.threads[threadId]?.pendingApprovals.length));
-  const working = running && !waitingOnYou;
+  const working = Boolean(running);
 
   // ---- voice (spec 7) ----
   const voice = useVoice();
   const phase = useVoiceState((s) => s.phase);
-  const readBacks = useVoiceState((s) => s.readBacks);
   const [review, setReview] = useState<TranscriptReview | null>(null);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const autoSend = useRef<{ timer: ReturnType<typeof setInterval> } | null>(null);
@@ -113,15 +101,15 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
     voice.client?.stopCapture();
   };
 
-  // Moving between a classic view and a conversation resets the collapsed state.
+  // Moving between a module page and a conversation resets the collapsed state.
   const [collapsedFor, setCollapsedFor] = useState(collapsedByDefault);
   if (collapsedFor !== collapsedByDefault) {
     setCollapsedFor(collapsedByDefault);
     setExpanded(!collapsedByDefault);
   }
 
-  // The palette or a page can hand over a slash command or a draft question, including one set just
-  // before this bar mounted (Reports opens a new task with "Build me a monthly report with ").
+  // A page can hand over a draft question, including one set just before this bar mounted
+  // ("Ask about this" beside a view starts the question with its name).
   useEffect(() => {
     const take = (prefill: string | null) => {
       if (prefill === null) return;
@@ -161,10 +149,8 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
     el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
   }, [text, expanded]);
 
-  // Slash commands at the start of the input; "@word" at the caret looks up context references.
-  const slashQuery = /^\/(\w*)$/.exec(text)?.[1];
-  // A bare "@" opens the picker at once, on the branches the person can see; letters narrow it.
-  // A first and last name can follow the @: "@Suzanne Jackson".
+  // "@word" at the caret looks up students by name. A bare "@" says what it is for; letters narrow it.
+  // A first and last name can follow the @: "@Maya Chen".
   const mentionQuery = /(?:^|\s)@((?:[\w'-]{2,30} )?[\w'-]{0,30})$/.exec(text)?.[1];
   const bareMention = mentionQuery === '';
 
@@ -176,8 +162,9 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
         // Names that start with the text rank first, then names containing it, then detail matches.
         const q = mentionQuery.toLowerCase();
         const rank = (r: SearchResult) => (r.label.toLowerCase().startsWith(q) ? 0 : r.label.toLowerCase().includes(q) ? 1 : 2);
-        api.search(mentionQuery || 'branch', ctrl.signal).then(
-          (r) => setMention({ q: mentionQuery, results: r.filter((x) => resultToContext(x) && (mentionQuery || x.kind === 'branch')).sort((a, b) => rank(a) - rank(b)).slice(0, 8) }),
+        if (mentionQuery.length < 2) return setMention({ q: mentionQuery, results: [] });
+        api.search(mentionQuery, ctrl.signal).then(
+          (r) => setMention({ q: mentionQuery, results: r.filter((x) => resultToContext(x)).sort((a, b) => rank(a) - rank(b)).slice(0, 8) }),
           () => setMention({ q: mentionQuery, results: [] }),
         );
       },
@@ -190,23 +177,12 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
   }, [mentionQuery, api]);
 
   const suggestions = ((): Suggestion[] => {
-    if (slashQuery !== undefined) {
-      return session.slashCommands
-        .filter((c) => c.slice(1).startsWith(slashQuery.toLowerCase()))
-        .map((c) => ({
-          id: c,
-          label: c,
-          detail: SLASH_HELP[c] ? `${SLASH_HELP[c].hint} · ${SLASH_HELP[c].routedTo}` : undefined,
-          icon: <Slash size={14} aria-hidden />,
-          apply: () => setText(`${c} `),
-        }));
-    }
     if (mentionQuery !== undefined && mention.q === mentionQuery) {
       const found: Suggestion[] = mention.results.map((r) => ({
         id: `${r.kind}:${r.id}`,
         label: r.label,
         detail: r.detail,
-        icon: r.kind === 'member' ? <UserRound size={14} aria-hidden /> : r.kind === 'branch' ? <MapPin size={14} aria-hidden /> : r.kind === 'table' ? <Table2 size={14} aria-hidden /> : r.kind === 'report' ? <FileBarChart size={14} aria-hidden /> : <Landmark size={14} aria-hidden />,
+        icon: <GraduationCap size={14} aria-hidden />,
         apply: () => {
           const c = resultToContext(r);
           if (c) {
@@ -219,8 +195,8 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
       // Says what "@" is for before anything is typed, and when a name finds nothing.
       const hint: Suggestion = {
         id: 'mention:hint',
-        label: bareMention ? 'Type a name: a member, branch, report or table' : `Nothing matches “${mentionQuery}”`,
-        detail: bareMention ? 'Adds it to the question as context, so DI knows who or what you mean' : 'Try a last name, a member number or a branch',
+        label: bareMention ? 'Type a student’s name' : `Nothing matches “${mentionQuery}”`,
+        detail: bareMention ? 'Adds the student to the question as context, so DI knows who you mean' : 'Try a last name, or a first and last name',
         icon: <AtSign size={14} aria-hidden />,
         // Choosing it changes nothing: the caret stays after the @, ready for a name.
         apply: () => undefined,
@@ -239,14 +215,13 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
     if (connState !== 'open' || !value || sending) return;
     clearAutoSend();
     setReview(null);
-    const slash = /^\/\w+/.exec(value)?.[0];
     // A spoken request's answer is spoken on this device, so follow the thread before sending.
     const opts = { channel, beforeSend: channel === 'voice' ? (id: string) => voice.client?.subscribe(id, voice.speak, voice.rate) : undefined };
     const context = [...chips, ...extra.filter((x) => !chips.some((c) => c.type === x.type && c.ref === x.ref))];
     setSending(true);
     try {
       if (threadId) {
-        await send(threadId, value, context, slash, opts);
+        await send(threadId, value, context, opts);
       } else {
         const id = await startThread(value, context, opts);
         moveContext('new', id);
@@ -260,40 +235,6 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
     }
   };
 
-  /** The card a spoken "confirm" would act on: the newest pending one in this thread. */
-  const pendingCard = (): ApprovalCardBlock['data'] | null => {
-    const t = threadId ? stream.store.getState().threads[threadId] : undefined;
-    const blockId = t?.pendingApprovals.at(-1);
-    const data = blockId ? (t!.blocks[blockId]?.envelope.data as ApprovalCardBlock['data'] | undefined) : undefined;
-    return data?.approvalId ? data : null;
-  };
-
-  /** Spoken confirmation of a visible card (spec 7.6). The server checks the same rules again. */
-  const confirmByVoice = async (kind: 'confirm' | 'deny' | 'ambiguous', card: ApprovalCardBlock['data']) => {
-    const fail = (message: string, phrase?: 'needs_screen_approval' | 'press_approve' | 'say_confirm') => {
-      setVoiceNotice(message);
-      if (phrase) voice.client?.say(phrase);
-      announce(message);
-    };
-    if (kind === 'ambiguous') return fail('I didn’t catch a clear yes. Say “confirm”, or press Approve.', 'say_confirm');
-    if (kind === 'confirm') {
-      if (card.riskTier === 'high' || !card.confirmation.methods.includes('voice')) return fail('This needs your approval on screen.', 'needs_screen_approval');
-      if (card.riskTier === 'medium' && !session.flags.voiceMediumConfirm) return fail('Press Approve to confirm this one.', 'press_approve');
-      if (card.riskTier === 'medium' && !readBacks.includes(card.approvalId)) return fail('Wait for the summary to finish, then say “confirm”.');
-    }
-    const result = await api.decide(
-      card.approvalId,
-      { decision: kind === 'confirm' ? 'approve' : 'deny', channel: 'voice', typedConfirmation: null, note: null, editedPlan: null, stepUpToken: null, clientContext: { blockVersionSeen: '1.2.0', previewHash: card.previewHash } },
-      card.idempotencyKey,
-    );
-    if (result.ok) {
-      setVoiceNotice(null);
-      announce(`${kind === 'confirm' ? 'Approved' : 'Denied'} by voice: ${card.summary}`);
-    } else {
-      fail(result.message ?? 'That didn’t go through. Use the buttons on the card.');
-    }
-  };
-
   const onFinal = (f: FinalTranscript) => {
     clearAutoSend();
     pttHeld.current = false;
@@ -304,27 +245,21 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
       return;
     }
     talkMisses.current = 0;
-    const card = pendingCard();
-    const kind = card ? classifyConfirmation(f.text) : null;
-    if (card && kind) {
-      void confirmByVoice(kind, card);
-      return;
-    }
     setText(f.normalised);
     setExpanded(true);
-    // A spoken member number is only a lookup: show who it could be and let the user pick on screen
-    // ("Did you mean Suzanne Jackson, member …4521?", spec 7.9). The number itself is never sent.
-    const spoken = f.identifiers.find((i) => i.kind === 'member');
-    if (spoken && session.apps.includes('rm')) {
+    // A spoken student number is only a lookup: show who it could be and let the user pick on screen
+    // ("Did you mean Maya Chen, student …4521?", spec 7.9). The number itself is never sent.
+    const spoken = f.identifiers.find((i) => i.kind === 'student');
+    if (spoken && session.apps.includes('students')) {
       setReview({ text: f.normalised, reason: 'identifier', matches: null });
       const said = f.text.toLowerCase();
       api
-        .search(spoken.last4, undefined, 'member')
+        .search(spoken.last4)
         .then((results) => {
-          const members = results.filter((r) => r.kind === 'member');
+          const students = results.filter((r) => r.kind === 'student');
           // People whose name was also spoken come first.
           const score = (r: SearchResult) => r.label.toLowerCase().split(/\s+/).filter((w) => said.includes(w)).length;
-          setReview((r) => (r?.text === f.normalised ? { ...r, matches: members.sort((a, b) => score(b) - score(a)).slice(0, 4) } : r));
+          setReview((r) => (r?.text === f.normalised ? { ...r, matches: students.sort((a, b) => score(b) - score(a)).slice(0, 4) } : r));
         })
         .catch(() => setReview((r) => (r?.text === f.normalised ? { ...r, matches: [] } : r)));
       return;
@@ -450,7 +385,7 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
       }
       if (e.key === 'Escape') {
         e.preventDefault();
-        setText((t) => (slashQuery !== undefined ? '' : t.replace(/@[\w'-]*$/, '')));
+        setText((t) => t.replace(/@[\w'-]*$/, ''));
         return;
       }
     }
@@ -560,7 +495,7 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
             const chip = resultToContext(r);
             if (!chip || !review) return;
             addContext(key, chip);
-            void submit('voice', review.text.replace(/\b(member|customer)\s+…\d{4}\b/i, r.label), [chip]);
+            void submit('voice', review.text.replace(/\bstudent\s+…\d{4}\b/i, r.label), [chip]);
           }}
           onEdit={() => {
             clearAutoSend();
@@ -577,7 +512,7 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
       )}
       <div className={clsx(styles.bar, open && styles.barOpen)}>
         {open && (
-          <div id={listId} role="listbox" className={styles.suggest} aria-label={slashQuery !== undefined ? 'Commands' : 'Add context'}>
+          <div id={listId} role="listbox" className={styles.suggest} aria-label="Add a student">
             {suggestions.map((s, i) => (
               <div
                 key={s.id}
@@ -602,7 +537,6 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
           </div>
         )}
         <div className={styles.inputRow}>
-          <IconButton label="Attach a file (for now, upload from the Files page)" icon={<Paperclip size={18} aria-hidden />} disabled />
           <label htmlFor="conversation-input" className="dn-visually-hidden">
             Ask DI
           </label>
@@ -611,7 +545,7 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
             ref={ref}
             rows={1}
             className={styles.input}
-            placeholder={working ? 'Add an instruction…' : threadId ? 'Ask a follow-up…' : bp === 'phone' ? 'Give DI a task…' : `Ask about your school’s data. @ for a ${terms.person}`}
+            placeholder={working ? 'Add an instruction…' : threadId ? 'Ask a follow-up…' : bp === 'phone' ? 'Give DI a task…' : 'Ask about your school’s data. @ for a student'}
             value={text}
             onChange={(e) => {
               setText(e.target.value);

@@ -5,3 +5,5 @@ dist/
 coverage/
 *.log
 .snapshot/
+deploy/out/
+dist-server/

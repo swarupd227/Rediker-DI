@@ -15,12 +15,6 @@
   background: none;
 }
 
-.approval {
-  padding: 0;
-  overflow: hidden;
-  border-color: var(--color-border-default);
-}
-
 /* The tools sit beside the title while it keeps a readable width; on a phone, where six buttons
    would squeeze it to a word a line, they move to their own row under it. */
 .header {
@@ -112,10 +106,6 @@
 .prose .footer {
   padding-top: 0;
   border-top: 0;
-}
-
-.approval .footer {
-  margin: 0 var(--density-block-padding) var(--density-block-padding);
 }
 
 .sources {

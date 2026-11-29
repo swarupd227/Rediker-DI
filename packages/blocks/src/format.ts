@@ -1,7 +1,7 @@
 // Number, unit and freshness formatting (spec 10.4 units and labels, 10.11 locale).
 import type { ValueUnit } from '@rdi/block-schemas';
 
-export type ColumnType = 'text' | 'number' | 'currency' | 'percent' | 'bp' | 'count' | 'date' | 'days';
+export type ColumnType = 'text' | 'number' | 'currency' | 'percent' | 'count' | 'date' | 'days';
 
 const locale = () => (typeof navigator !== 'undefined' ? navigator.language : 'en-US');
 
@@ -22,7 +22,7 @@ export interface FormatOptions {
   signed?: boolean;
 }
 
-/** Currency abbreviates to K, M, B with one decimal by default; percentages to one decimal; bp labelled "bp". */
+/** Currency abbreviates to K, M, B with one decimal by default; percentages to one decimal. */
 export function formatValue(value: number | null | undefined, unit: ValueUnit | ColumnType, opts: FormatOptions = {}): string {
   if (value === null || value === undefined || Number.isNaN(value)) return '—';
   const sign = opts.signed ? 'exceptZero' : 'auto';
@@ -44,8 +44,6 @@ export function formatValue(value: number | null | undefined, unit: ValueUnit | 
         maximumFractionDigits: opts.decimals ?? 1,
         signDisplay: sign,
       }).format(value)}%`;
-    case 'bp':
-      return `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 0, signDisplay: sign }).format(value)} bp`;
     case 'days':
       return `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(value)} days`;
     case 'count':
@@ -68,7 +66,7 @@ export function rateDecimals(values: number[]) {
 
 /** Axis labels: always compact so ticks stay short. */
 export const formatAxis = (value: number, unit: ValueUnit | undefined, decimals?: number) => {
-  // Balances sit in narrow ranges too ($1.21B-$1.24B), so ticks keep up to two decimals.
+  // Amounts can sit in narrow ranges too, so ticks keep up to two decimals.
   if (unit === 'currency') return new Intl.NumberFormat(locale(), { style: 'currency', currency: 'USD', notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
   // Rates sit in narrow ranges (0.39%-0.41%). Given the chart's decimals, every tick shows the same
   // number of places ("0.70%", not "0.7%" beside "0.72%"); otherwise up to three keep them distinct.
@@ -82,18 +80,18 @@ export function formatDay(d: Date, utc = true): string {
   return utc ? `${d.getUTCDate()} ${month} ${d.getUTCFullYear()}` : `${d.getDate()} ${month} ${d.getFullYear()}`;
 }
 
-/** "Data as of nightly build 26 Oct 2026 04:10" (spec Part B freshness wording; never "live"). */
+/** "Data as of snapshot 26 Oct 2026 04:10" (spec Part B freshness wording; never "live"). */
 export function formatAsOf(iso: string | undefined): string {
-  if (!iso) return 'Data as of nightly build';
+  if (!iso) return 'Data as of snapshot';
   const d = new Date(iso);
   // A feed that only knows its date has no time to show; a converted midnight would be made up.
   if (iso.endsWith('T00:00:00Z')) return `Data as of ${formatDay(d)}`;
-  // A build's time is the institution's own: "04:10" where it ran, not converted to the viewer's zone.
+  // A snapshot's time is the school's own: "04:10" where it ran, not converted to the viewer's zone.
   const local = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
-  if (local && /[+-]\d{2}:\d{2}$/.test(iso)) return `Data as of nightly build ${formatDay(new Date(`${local[1]}T12:00:00Z`), false)} ${local[2]}`;
+  if (local && /[+-]\d{2}:\d{2}$/.test(iso)) return `Data as of snapshot ${formatDay(new Date(`${local[1]}T12:00:00Z`), false)} ${local[2]}`;
   const date = formatDay(d, false);
   const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
-  return `Data as of nightly build ${date} ${time}`;
+  return `Data as of snapshot ${date} ${time}`;
 }
 
 export function formatShortDate(iso: string): string {

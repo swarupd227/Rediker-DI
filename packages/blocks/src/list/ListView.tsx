@@ -7,16 +7,11 @@ import {
   ChevronRight,
   Database,
   FileText,
-  FileWarning,
+  GraduationCap,
   Inbox,
-  Landmark,
   ListTodo,
-  PiggyBank,
-  Share2,
   TrendingDown,
   TrendingUp,
-  UserRound,
-  Workflow,
 } from 'lucide-react';
 import type { ListBlock, ListIcon } from '@rdi/block-schemas';
 import { Badge } from '@rdi/ui';
@@ -32,13 +27,8 @@ const icons: Record<ListIcon, ReactNode> = {
   inbox: <Inbox size={16} aria-hidden />,
   task: <ListTodo size={16} aria-hidden />,
   report: <FileText size={16} aria-hidden />,
-  report_failed: <FileWarning size={16} aria-hidden />,
-  member: <UserRound size={16} aria-hidden />,
-  referral: <Share2 size={16} aria-hidden />,
-  loan: <Landmark size={16} aria-hidden />,
-  certificate: <PiggyBank size={16} aria-hidden />,
+  student: <GraduationCap size={16} aria-hidden />,
   database: <Database size={16} aria-hidden />,
-  workflow: <Workflow size={16} aria-hidden />,
 };
 
 type Item = ListBlock['data']['items'][number];

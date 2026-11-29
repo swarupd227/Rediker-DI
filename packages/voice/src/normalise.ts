@@ -1,7 +1,7 @@
-// Normalising spoken banking language (spec 7.7). The input box shows the result, so the user sees
+// Normalising spoken school language (spec 7.7). The input box shows the result, so the user sees
 // what was understood before it is sent. SSNs and card numbers are removed before anything is
-// stored (spec 7.9), and spoken member or account numbers are flagged for on-screen lookup
-// (FE-VOICE-051), never acted on from voice alone.
+// stored (spec 7.9), and spoken student numbers are flagged for on-screen lookup (FE-VOICE-051),
+// never acted on from voice alone.
 import type { SpokenIdentifier } from '@rdi/block-schemas';
 
 const ONES: Record<string, number> = {
@@ -12,7 +12,11 @@ const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty:
 const SCALES: Record<string, number> = { thousand: 1e3, million: 1e6, billion: 1e9 };
 const DIGIT_WORDS = ['zero', 'oh', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const ORDINAL_QUARTER: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4 };
-const UNITS = /^(dollars?|bucks|percent|bips|bps|basis|days?|months?|years?|plus|k)$/i;
+const UNITS = /^(dollars?|bucks|percent|days?|months?|years?|plus|k|students?|incidents?|absences?|tardies)$/i;
+const ORDINAL_GRADE: Record<string, number> = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12,
+};
+const YEAR_UNIT = 'one|two|three|four|five|six|seven|eight|nine';
 
 const isNumberWord = (w: string) => w in ONES || w in TENS || w in SCALES || w === 'hundred';
 
@@ -95,23 +99,37 @@ export function normaliseTranscript(raw: string): Normalised {
   });
   const text = t.trim();
 
-  // Member and account numbers: keep only the last four, for an on-screen lookup.
-  t = t.replace(/\b(member|customer|account|loan|share)(?:\s+(?:number|no\.?|#))?\s+(?:ending(?:\s+in)?\s+)?(\d{4,17})\b/gi, (_m, kind: string, digits: string) => {
+  // Student numbers: keep only the last four, for an on-screen lookup.
+  t = t.replace(/\b(student)(?:\s+(?:number|no\.?|#|id))?\s+(?:ending(?:\s+in)?\s+)?(\d{4,12})\b/gi, (_m, kind: string, digits: string) => {
     const last4 = digits.slice(-4);
-    identifiers.push({ kind: /account|loan|share/i.test(kind) ? 'account' : 'member', last4 });
+    identifiers.push({ kind: 'student', last4 });
     return `${kind.toLowerCase()} …${last4}`;
   });
 
-  // Report names spoken as digits, before the number words are summed.
-  t = t.replace(/\b(?:five three hundred|fifty three hundred|5\s*300|5,300|53 hundred)\b(?:\s*call report)?/gi, '5300 Call Report');
+  // School years said as two years ("twenty twenty-six twenty-seven", "twenty twenty six to twenty seven"), before the number words are summed.
+  const yearWord = `twenty[\\s-]+(?:${YEAR_UNIT})`;
+  t = t.replace(new RegExp(`\\btwenty[\\s-]+(${yearWord})(?:[\\s-]+(?:to|through|dash))?[\\s-]+(${yearWord})\\b`, 'gi'), (_m, a: string, b: string) => {
+    const unit = (w: string) => ONES[w.toLowerCase().split(/[\s-]+/).at(-1)!]!;
+    return `20${20 + unit(a)}-${20 + unit(b)}`;
+  });
+  t = t.replace(/\b(20\d{2})\s*(?:to|through|-|–)\s*(?:20)?(\d{2})\b/g, '$1-$2');
 
-  // Acronyms a recogniser splits into words or letters ("al co", "he lock", "F F I E C").
+  // Grade levels: "ninth grade", "grade nine", "ninth graders", "kinder", "pre k".
   t = t
-    .replace(/\b(?:a\.?\s+l\.?\s+c\.?\s+o\.?|al\s?co|alko|alcoa)\b/gi, 'ALCO')
-    .replace(/\b(?:he\s?locks?|he\s?loks?|h\.?\s+e\.?\s+l\.?\s+o\.?\s+c\.?)\b/gi, (m) => (/s$/i.test(m) ? 'HELOCs' : 'HELOC'))
-    .replace(/\bf\.?\s+f\.?\s+i\.?\s+e\.?\s+c\.?\b/gi, 'FFIEC')
-    .replace(/\b(?:c\.?\s+u\.?\s+s\.?\s+o\.?|cuso|kuso)\b/gi, 'CUSO')
-    .replace(/\bn\.?\s+c\.?\s+u\.?\s+a\.?\b/gi, 'NCUA');
+    .replace(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)\s+grad(e|ers?)\b/gi, (_m, o: string, end: string) => `grade ${ORDINAL_GRADE[o.toLowerCase()]}${/ers?$/i.test(end) ? ' students' : ''}`)
+    .replace(/\b(\d{1,2})(?:st|nd|rd|th)\s+grad(e|ers?)\b/gi, (_m, n: string, end: string) => `grade ${n}${/ers?$/i.test(end) ? ' students' : ''}`)
+    .replace(/\bgrade\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/gi, (_m, w: string) => `grade ${ONES[w.toLowerCase()]}`)
+    .replace(/\b(?:kinder|kindy|k\s+garten)\b/gi, 'kindergarten')
+    .replace(/\bpre[\s-]?(?:k|kay)\b/gi, 'pre-K');
+
+  // Homeroom codes: "homeroom nine b" → "homeroom 9B".
+  t = t.replace(/\b(homeroom)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+([a-h])\b/gi, (_m, h: string, n: string, letter: string) => `${h.toLowerCase()} ${/\d/.test(n) ? n : ONES[n.toLowerCase()]}${letter.toUpperCase()}`);
+
+  // Acronyms a recogniser splits into words or letters ("g p a", "a d a", "i e p").
+  t = t
+    .replace(/\bg\.?\s+p\.?\s+a\.?(?=\s|$)/gi, 'GPA')
+    .replace(/\ba\.?\s+d\.?\s+a\.?(?=\s|$)/gi, 'ADA')
+    .replace(/\bi\.?\s+e\.?\s+p\.?(?=\s|$)/gi, 'IEP');
 
   // Number words to numerals, when they are clearly a quantity.
   t = t.replace(/\b[a-z]+(?:[\s-]+[a-z]+)*\b/gi, (phrase) => {
@@ -166,26 +184,13 @@ export function normaliseTranscript(raw: string): Normalised {
       return `${dollar || word ? '$' : ''}${grouped(v)}`;
     })
     .replace(/(\d[\d,]*(?:\.\d+)?)\s*(?:dollars?|bucks)\b/gi, (_m, n: string) => `$${grouped(Number(n.replace(/,/g, '')))}`)
-    // Basis points.
-    .replace(/(\d+)\s*(?:bips|bps|basis points?)\b/gi, (_m, n: string) => `${(Number(n) / 100).toFixed(2)}% (${n} bp)`)
     .replace(/(\d+(?:\.\d+)?)\s*percent\b/gi, '$1%')
     // Quarters.
     .replace(/\b(?:q|quarter)\s*(one|two|three|four|1|2|3|4)\b/gi, (_m, q: string) => `Q${ONES[q.toLowerCase()] ?? q}`)
     .replace(/\b(first|second|third|fourth)\s+quarter\b/gi, (_m, o: string) => `Q${ORDINAL_QUARTER[o.toLowerCase()]}`)
-    // Delinquency buckets and report names.
-    .replace(/\b(\d{2,3})\s*plus\b/gi, '$1+');
+    // Thresholds: "3 plus incidents".
+    .replace(/\b(\d{1,3})\s*plus\b/gi, '$1+');
 
   const normalised = t.replace(/\s+/g, ' ').trim();
   return { text, normalised: normalised ? normalised[0]!.toUpperCase() + normalised.slice(1) : '', identifiers, redactions };
-}
-
-/** Spoken confirmation of a visible approval card (spec 7.6). Hedged answers do not count. */
-export function classifyConfirmation(text: string): 'confirm' | 'deny' | 'ambiguous' | null {
-  const t = text.toLowerCase().replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!t) return null;
-  if (/\b(but|maybe|guess|not sure|wait|hmm|unless|if)\b/.test(t)) return 'ambiguous';
-  if (/^(confirm|confirmed|yes confirm|yes do it|yes go ahead|approve|approve it|send it|yes send it)$/.test(t)) return 'confirm';
-  if (/^(cancel|deny|no|no don't|don't send it|stop)$/.test(t)) return 'deny';
-  if (/^(sure|ok|okay|yeah|yep|yes|fine|alright|i think so|sounds good)$/.test(t)) return 'ambiguous';
-  return null;
 }

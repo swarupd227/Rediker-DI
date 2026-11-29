@@ -3,8 +3,8 @@
 import { create } from 'zustand';
 import type { Block, ContextRef } from '@rdi/block-schemas';
 
-/** A table from the catalog, a block's own rows at full size ("Open grid"), a member's 360 by token, a task's progress, one of its outputs, or a whole view opened beside the task. */
-export type WorkspaceView = { kind: 'table'; tableId: string; label: string } | { kind: 'block'; block: Block; label: string; threadId?: string } | { kind: 'member'; ref: string; label: string } | { kind: 'task'; threadId: string; label: string } | { kind: 'output'; threadId: string; blockId: string; label: string } | { kind: 'page'; path: string; label: string };
+/** A block's own rows at full size ("Open grid"), a task's progress, one of its outputs, or a whole view opened beside the task. */
+export type WorkspaceView = { kind: 'block'; block: Block; label: string; threadId?: string } | { kind: 'task'; threadId: string; label: string } | { kind: 'output'; threadId: string; blockId: string; label: string } | { kind: 'page'; path: string; label: string };
 
 export interface RecentItem {
   kind: 'thread' | 'view';
@@ -25,7 +25,7 @@ interface UiState {
   /** Context chips per conversation; "new" is the composer outside a thread (spec 6.7). */
   contexts: Record<string, ContextRef[]>;
   recent: RecentItem[];
-  /** Text the palette hands to the conversation bar, e.g. a chosen slash command. */
+  /** Text a page hands to the conversation bar, e.g. "About Attendance: ". */
   prefill: string | null;
 
   setPrefill: (text: string | null) => void;
@@ -49,12 +49,8 @@ const sameRef = (a: ContextRef, b: ContextRef) => a.type === b.type && a.ref ===
 /** Which thing a view shows, so opening it again goes back to it rather than adding it twice. */
 export function viewKey(v: WorkspaceView): string {
   switch (v.kind) {
-    case 'table':
-      return `table:${v.tableId}`;
     case 'block':
       return `block:${v.block.id}`;
-    case 'member':
-      return `member:${v.ref}`;
     case 'task':
       return `task:${v.threadId}`;
     case 'output':
@@ -86,8 +82,7 @@ export const useUi = create<UiState>((set) => ({
   openWorkspace: (view) =>
     set((s) => {
       const key = viewKey(view);
-      // A member's card from a task and their full record are the same person: one crumb, not two.
-      const at = s.workspaceTrail.findIndex((v) => viewKey(v) === key || (v.label === view.label && (v.kind === 'member' || view.kind === 'member')));
+      const at = s.workspaceTrail.findIndex((v) => viewKey(v) === key);
       const trail = at >= 0 ? [...s.workspaceTrail.slice(0, at), view] : [...s.workspaceTrail, view].slice(-TRAIL_MAX);
       return { workspace: view, workspaceTrail: trail };
     }),

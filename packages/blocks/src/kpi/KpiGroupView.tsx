@@ -6,8 +6,8 @@ import styles from './KpiView.module.css';
 
 const explainOf = (block: KpiBlock | KpiGroupBlock) => block.actions?.find((a) => a.kind === 'explain');
 
-/** Opening a figure asks for it by branch: the next question people ask after reading a total. */
-const openFigure = (label: string) => ({ id: `open:${label}`, kind: 'drill' as const, label: `${label} by branch`, params: { question: `Show ${label.toLowerCase()} by branch` } });
+/** Opening a figure asks for it by grade: the next question people ask after reading a total. */
+const openFigure = (label: string) => ({ id: `open:${label}`, kind: 'drill' as const, label: `${label} by grade`, params: { question: `Show ${label.toLowerCase()} by grade` } });
 
 export function KpiView({ block, loading }: { block: KpiBlock; loading?: boolean }) {
   const host = useBlockHost();

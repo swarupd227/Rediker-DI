@@ -26,7 +26,6 @@ import { ROW_INDEX, type RowNav } from './rowNav.ts';
 
 ModuleRegistry.registerModules([
   ClientSideRowModelModule,
-  // resetRowHeights, which re-measures wrapped rows after a column resize (a phone's narrow grid).
   ClientSideRowModelApiModule,
   CellStyleModule,
   QuickFilterModule,
@@ -36,7 +35,7 @@ ModuleRegistry.registerModules([
   ...(import.meta.env.DEV ? [ValidationModule] : []),
 ]);
 
-const numeric = new Set<ColumnType>(['number', 'currency', 'percent', 'bp', 'count', 'days']);
+const numeric = new Set<ColumnType>(['number', 'currency', 'percent', 'count', 'days']);
 const ROW_HEIGHT = { comfortable: 40, compact: 28 } as const;
 
 export interface GridColumn {
@@ -176,10 +175,6 @@ export default function DataGrid({ columns, rows, nav, sort, layout = 'auto', fi
         domLayout={layout === 'auto' ? 'autoHeight' : 'normal'}
         defaultColDef={{ sortable: true, resizable: true, suppressMovable: true, wrapHeaderText: true, autoHeaderHeight: true }}
         quickFilterText={quickFilter}
-        // Flex columns settle after the first layout; wrapped rows are measured again so text isn't cut off.
-        onFirstDataRendered={(e) => e.api.resetRowHeights()}
-        onGridSizeChanged={(e) => e.api.resetRowHeights()}
-        onColumnResized={(e) => e.finished && e.api.resetRowHeights()}
         ensureDomOrder
         suppressDragLeaveHidesColumns
         enableCellTextSelection

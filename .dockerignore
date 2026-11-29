@@ -2,8 +2,11 @@
 **/dist
 **/coverage
 **/.vite
+.git
 .data
 .env
 .env.*
 !.env.example
 *.log
+deploy/out
+dist-server

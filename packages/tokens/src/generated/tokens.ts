@@ -38,8 +38,6 @@ export type TokenName =
   | 'type.input-touch.size'
   | 'gradient.hero'
   | 'gradient.hero-pattern'
-  | 'gradient.bar-on-goal'
-  | 'gradient.bar-under-goal'
   | 'shadow.hero-input'
   | 'color.on-brand'
   | 'color.on-brand-muted'

@@ -1,6 +1,6 @@
 // Semantic layer service. Runs compiled parts through the read-only warehouse pool with a statement
 // timeout and row cap, merges them, and returns rows with the model version, build, lineage, a
-// plain-English explanation and the SQL hash. Adapted from DI Next's service.
+// plain-English explanation and the SQL hash.
 import { createHash } from 'node:crypto';
 import type { Pool } from 'mysql2/promise';
 import { searchCatalog, type CatalogHints, type CatalogResult } from './catalog.ts';
@@ -186,7 +186,8 @@ export class SemanticService {
 }
 
 function metricValue(m: Metric, row: ResultRow): number | null {
-  if (m.type === 'simple') return (row[`__${m.measures[0]}`] as number | null | undefined) ?? 0;
+  // A measure the data doesn't hold for these rows (attendance in a year it wasn't taken) is null, never 0.
+  if (m.type === 'simple') return (row[`__${m.measures[0]}`] as number | null | undefined) ?? null;
   const num = row[`__${m.measures[0]}`] as number | null | undefined;
   const den = row[`__${m.measures[1]}`] as number | null | undefined;
   if (num === null || num === undefined || !den) return null;

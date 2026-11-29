@@ -17,7 +17,7 @@ const meta: Record<Kind, { icon: ReactNode; tone: 'info' | 'warning' | 'danger' 
   not_supported: { icon: <Wrench size={18} aria-hidden />, tone: 'neutral', label: 'Not available' },
   uncertain: { icon: <CircleHelp size={18} aria-hidden />, tone: 'accent', label: 'Which did you mean?' },
   beta: { icon: <FlaskConical size={18} aria-hidden />, tone: 'info', label: 'Beta' },
-  build_status: { icon: <Database size={18} aria-hidden />, tone: 'warning', label: 'Nightly build' },
+  build_status: { icon: <Database size={18} aria-hidden />, tone: 'warning', label: 'Snapshot' },
 };
 
 /** Standard states (spec 10.5): no access, empty, error, uncertain, build status and more. */

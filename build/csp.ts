@@ -19,7 +19,7 @@ export const CSP = [
 ].join('; ');
 
 export const csp = (): Plugin => ({
-  name: 'dinext-csp',
+  name: 'rdi-csp',
   apply: 'build',
   transformIndexHtml: (html) => html.replace('<head>', `<head>\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
 });

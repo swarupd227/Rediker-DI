@@ -10,7 +10,7 @@ const AnnouncerContext = createContext<AnnouncerApi>({ announce: () => {} });
 
 /**
  * App-wide live regions (spec 10.8). Streaming text and step changes go to the polite region;
- * approval cards announce once through the assertive region. Repeated messages are re-announced
+ * errors and stopped runs announce once through the assertive region. Repeated messages are re-announced
  * by clearing the region first.
  */
 export function AnnouncerProvider({ children }: { children: ReactNode }) {

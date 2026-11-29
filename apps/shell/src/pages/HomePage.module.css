@@ -8,7 +8,7 @@
   padding: var(--space-6) var(--space-7) var(--space-8);
 }
 
-/* The branded band: greeting, the ask box and a few prompts on the Kinective gradient. */
+/* The branded band: greeting, the ask box and a few prompts on the brand gradient. */
 .hero {
   position: relative;
   display: grid;
@@ -155,90 +155,10 @@
   min-width: 0;
 }
 
-.approvals {
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  align-items: start;
-}
-
 .twoUp {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
   gap: var(--space-6);
-}
-
-.pinnedHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-5);
-}
-
-.tabs {
-  display: flex;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-subtle);
-}
-
-.tab {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target-min);
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-secondary);
-  font-size: var(--type-caption-size);
-  font-weight: var(--weight-medium);
-  text-decoration: none;
-}
-
-.tab:hover {
-  color: var(--color-text-primary);
-}
-
-.tabActive {
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  box-shadow: var(--elevation-1);
-}
-
-/* "+" at the end of the tabs: a tab-sized button that starts "Add a tab to my Home called …". */
-.addTab {
-  justify-content: center;
-  min-width: var(--target-min);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.addTab:focus-visible {
-  outline: 2px solid var(--color-focus-ring, currentColor);
-  outline-offset: 1px;
-}
-
-.pinnedEmpty {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--type-body-sm-size, var(--type-caption-size));
-}
-
-/* A 12-column dashboard grid: charts take half, tables the full width (spec 6.5). */
-.pinned {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--space-4);
-}
-
-.pin {
-  grid-column: span 6;
-  min-width: 0;
-}
-
-.pinWide {
-  grid-column: span 12;
 }
 
 .prompts {
@@ -285,12 +205,6 @@
   }
 }
 
-@media (width < 1024px) {
-  .pin {
-    grid-column: span 12;
-  }
-}
-
 @media (width < 768px) {
   .page {
     gap: var(--space-6);
@@ -312,23 +226,6 @@
     font-size: var(--type-h1-size);
     line-height: var(--type-h1-line);
   }
-
-  .approvals {
-    grid-template-columns: 1fr;
-  }
-}
-
-.taskCard {
-  display: grid;
-  align-content: start;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.taskLink {
-  justify-self: start;
-  color: var(--color-accent-default);
-  font-size: var(--type-caption-size);
 }
 
 /* On a phone, three prompts keep "Needs you" on the first screen. */

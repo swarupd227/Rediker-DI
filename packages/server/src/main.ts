@@ -1,9 +1,12 @@
-// Starts the Rediker DI server: the read-only warehouse pool, the semantic layer, the Concierge, and
-// the HTTP/WebSocket protocol the shell speaks. Without DI_ANTHROPIC_API_KEY, Ask uses the offline planner.
-import { AnthropicModelClient, AuditLog, Concierge, hasClaudeCredentials } from '@rdi/agents';
+// Starts the Rediker DI server: the read-only warehouse pool, the app schema (AI settings,
+// conversations, audit), the semantic layer, the Concierge, and the HTTP/WebSocket protocol the shell
+// speaks. The AI key comes from AI settings (saved by an administrator) or DI_ANTHROPIC_API_KEY;
+// without one, Ask uses the offline planner. DI_DEMO_ACCESS_CODE puts a deployed demo behind a code.
+import { AiConnection, AuditLog, Concierge } from '@rdi/agents';
 import { SemanticService } from '@rdi/semantic';
-import { readerPool, warehouseAvailable } from '@rdi/warehouse';
+import { appPool, readerPool, SettingStore, warehouseAvailable } from '@rdi/warehouse';
 import { startServer } from './server.ts';
+import { ThreadStore } from './threads.ts';
 
 const TENANT = process.env.RDI_TENANT ?? 'murthys_academy';
 const port = Number(process.env.PORT ?? 8788);
@@ -13,9 +16,20 @@ if (!(await warehouseAvailable(pool))) {
   console.error('The warehouse has no completed build. Run: npm run db:up && npm run db:extract && npm run db:load');
   process.exit(1);
 }
+const app = appPool();
 const semantic = await SemanticService.create(pool, TENANT);
-const audit = new AuditLog();
-const model = hasClaudeCredentials() && !process.argv.includes('--offline') ? new AnthropicModelClient() : null;
-const concierge = new Concierge({ semantic, pool, model, audit, tenant: TENANT });
-startServer({ port, semantic, pool, concierge, audit, staticDir: process.env.DI_STATIC_DIR });
-console.log(`Rediker DI server on http://localhost:${port} · ${semantic.model.schoolName} · build ${semantic.build.buildId} · current year ${semantic.build.currentYear} · ${model ? 'live Claude' : 'offline planner'}`);
+const audit = new AuditLog({ pool: app });
+const concierge = new Concierge({ semantic, pool, model: null, audit, tenant: TENANT });
+const ai = new AiConnection(new SettingStore(app), (model) => concierge.setModel(process.argv.includes('--offline') ? null : model));
+const status = await ai.init();
+await startServer({ port, semantic, pool, concierge, audit, ai, threadStore: new ThreadStore(app), accessCode: process.env.DI_DEMO_ACCESS_CODE || undefined, secret: process.env.DI_SECRET_KEY, staticDir: process.env.DI_STATIC_DIR });
+console.log(
+  [
+    `Rediker DI server on http://localhost:${port}`,
+    semantic.model.schoolName,
+    `build ${semantic.build.buildId}`,
+    `current year ${semantic.build.currentYear}`,
+    concierge.live ? `live Claude (key from ${status.source})` : 'offline planner',
+    process.env.DI_DEMO_ACCESS_CODE ? 'access code on' : 'no access code',
+  ].join(' · '),
+);

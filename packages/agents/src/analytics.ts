@@ -1,4 +1,4 @@
-// Analytics Q&A agent, adapted from DI Next (spec 24.4). It answers questions about the school only
+// Analytics Q&A agent (spec 24.4). It answers questions about the school only
 // through the semantic layer: it plans structured queries, the service runs them under the user's
 // grade purview, and the answer is composed and verified in code (answer.ts).
 // Student names never reach the model: list_students returns a count and a list id, and code renders
@@ -487,7 +487,9 @@ async function runOffline(input: AnalyticsInput, svc: SemanticService, catalog: 
   // "Top infractions", "which homerooms have the most…": a ranking over the dimension the question names.
   if (!dims.length && /\b(top|most common|which|highest|lowest|worst|best|biggest|rank)\b/i.test(input.question)) {
     const q = input.question.toLowerCase();
-    dims = catalog.dimensions.filter((d) => d.name !== 'school_year' && metric.dimensionsAllowed.includes(d.name) && names(d).some((s) => new RegExp(`\\b${s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`).test(q))).slice(0, 1);
+    // A dimension the question gives a value for ("in grade 9") is a filter, not the ranking.
+    const named = new Set(catalog.values.map((v) => v.dimension));
+    dims = catalog.dimensions.filter((d) => d.name !== 'school_year' && !named.has(d.name) && metric.dimensionsAllowed.includes(d.name) && names(d).some((s) => new RegExp(`\\b${s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`).test(q))).slice(0, 1);
   }
   const yearsNamed = /\b(each|every|all) (school )?years?\b|\bover (the )?years\b|\btrend\b/i.test(input.question);
   const dimensions = dims.map((d) => d.name);

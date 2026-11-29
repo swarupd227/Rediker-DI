@@ -2,7 +2,7 @@
 // notifications. Wider screens keep all of this in the sidebar.
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, KeyRound, LogOut, Mail, Menu as MenuIcon, Monitor, Moon, Rows3, Rows4, Search, Sun, UserRoundCog } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, KeyRound, LogOut, Menu as MenuIcon, Monitor, Moon, Rows3, Rows4, Search, Sun, UserRoundCog } from 'lucide-react';
 import * as Popover from '@radix-ui/react-popover';
 import { IconButton, SegmentedControl, usePreferences, type Density, type ThemePreference } from '@rdi/ui';
 import { useSession } from '../session/SessionProvider.tsx';
@@ -23,11 +23,9 @@ export function TopBar({ threadId }: { threadId?: string }) {
   const thread = useQuery({ queryKey: ['thread', threadId], queryFn: () => api.thread(threadId!), enabled: !!threadId });
 
   // The breadcrumb is the thread title in a conversation and the app name elsewhere (spec 6.2).
-  const [, first, second] = location.pathname.split('/');
-  const segment = (first === 'm' ? second : first) ?? 'home';
-  const bank = session.tenant.institutionType === 'bank';
-  const page = viewLabel(location.pathname, metasFor(bank));
-  const crumb = threadId ? (thread.data?.title ?? 'Task') : isTasks(location.pathname) ? 'All tasks' : page === 'View' ? (pageName(location.pathname) ?? (APP_META[segmentToApp(segment)] ? labelFor(segmentToApp(segment), bank) : 'Home')) : page;
+  const segment = location.pathname.split('/')[1] || 'home';
+  const page = viewLabel(location.pathname, metas());
+  const crumb = threadId ? (thread.data?.title ?? 'Task') : isTasks(location.pathname) ? 'All tasks' : page === 'View' ? (pageName(location.pathname) ?? (APP_META[segmentToApp(segment)] ? labelFor(segmentToApp(segment)) : 'Home')) : page;
 
   return (
     <header className={styles.bar} data-region="topbar" tabIndex={-1}>
@@ -55,45 +53,37 @@ export function TopBar({ threadId }: { threadId?: string }) {
   );
 }
 
-/** A task's own pages: "/c", "/c/new" and "/c/<id>", but not "/calendar". */
+/** A task's own pages: "/c", "/c/new" and "/c/<id>", but not "/contacts". */
 const isTasks = (path: string) => /^\/c(\/|$)/.test(path);
 
 /** Pages that aren't apps still name themselves in the breadcrumb, never "Page". */
 const PAGE_NAMES: [RegExp, string][] = [
-  [/^\/dashboards(\/|$)/, 'Browse'],
-  [/^\/settings\/email(\/|$)/, 'Email notifications'],
+  [/^\/settings\/ai(\/|$)/, 'AI Settings'],
+  [/^\/audit\/runs(\/|$)/, 'Run trace'],
 ];
 const pageName = (path: string) => PAGE_NAMES.find(([re]) => re.test(path))?.[1];
 
-/** The apps with the institution's own page names (a bank's Customer Growth). */
-const metasFor = (bank: boolean) => Object.entries(APP_META).map(([id, m]) => ({ ...m, label: labelFor(id, bank) }));
+const metas = () => Object.entries(APP_META).map(([id, m]) => ({ ...m, label: labelFor(id) }));
 
-const segmentToApp = (s: string) => (s === 'c' ? 'conversations' : s === 'members' || s === 'customers' ? 'rm' : s);
+const segmentToApp = (s: string) => (s === 'c' ? 'conversations' : s);
 
 /** Desktop header: where you are (back, forward and a breadcrumb), then search, notifications and
  *  who you are. The sidebar keeps the brand, the apps and the tasks. */
 export function DeskBar({ threadId }: { threadId?: string }) {
-  const { api, session } = useSession();
+  const { api } = useSession();
   const { setPalette } = useUi();
   const { pathname } = useLocation();
-  const bank = session.tenant.institutionType === 'bank';
   const navigate = useNavigate();
   const thread = useQuery({ queryKey: ['thread', threadId], queryFn: () => api.thread(threadId!), enabled: !!threadId });
-  const page = viewLabel(pathname, metasFor(bank));
-  // A report names itself once, here: Home > Reports > Board report (the page has no second trail).
-  const reportId = /^\/reports\/([^/?]+)$/.exec(pathname)?.[1];
-  const report = useQuery({ queryKey: ['report', reportId], queryFn: () => api.runReport(reportId!), enabled: false });
-  const [, first, second] = pathname.split('/');
-  const appId = segmentToApp((first === 'm' ? second : first) ?? 'home');
-  const appLabel = APP_META[appId] ? labelFor(appId, bank) : undefined;
+  const page = viewLabel(pathname, metas());
+  const appId = segmentToApp(pathname.split('/')[1] || 'home');
+  const appLabel = APP_META[appId] ? labelFor(appId) : undefined;
   const trail: { label: string; to?: string }[] = isTasks(pathname)
     ? [{ label: 'All tasks', to: '/c' }, ...(threadId ? [{ label: thread.data?.title ?? 'Task' }] : pathname.startsWith('/c/new') ? [{ label: 'New task' }] : [])]
     : pathname.startsWith('/home')
       ? []
-      : pathname.startsWith('/integrations/mappings')
-        ? [{ label: 'Integrations', to: '/integrations' }, { label: 'Core mapping' }]
-        : reportId && reportId !== 'summary'
-        ? [{ label: 'Reports', to: '/reports' }, { label: report.data?.data.name ?? 'Report' }]
+      : /^\/audit\/runs\//.test(pathname)
+        ? [{ label: 'Agent Audit Log', to: '/audit' }, { label: 'Run trace' }]
         : [{ label: page === 'View' ? (pageName(pathname) ?? appLabel ?? 'Page') : page }];
 
   return (
@@ -208,14 +198,6 @@ export function UserMenu({ withName = false }: { withName?: boolean }) {
             />
           </div>
           <div className={styles.group}>
-            <Popover.Close asChild>
-              <button type="button" className={styles.item} onClick={() => navigate('/settings/email')}>
-                <span className={styles.check}>
-                  <Mail size={14} aria-hidden />
-                </span>
-                Email notifications
-              </button>
-            </Popover.Close>
             {session.apps.includes('admin') && (
               <Popover.Close asChild>
                 <button type="button" className={styles.item} onClick={() => navigate('/settings/ai')}>

@@ -18,7 +18,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint . && stylelint \"packages/**/*.css\" \"apps/**/*.css\"",
     "test": "vitest run",
-    "check": "node packages/tokens/scripts/build.mjs --check && npm run typecheck && npm run lint && npm run test && npm run build"
+    "check": "node packages/tokens/scripts/build.mjs --check && npm run typecheck && npm run lint && npm run test && npm run build",
+    "deploy:bundle": "node deploy/bundle.mjs",
+    "db:app": "npm -w @rdi/warehouse run load -- --app-only",
+    "build:server": "node build/bundle-server.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -54,8 +54,14 @@ CREATE TABLE k12_source_count (measure VARCHAR(40) PRIMARY KEY, value BIGINT NOT
 
 -- Instructional days per year: calendar days with membership, plus any day attendance was taken on
 -- (this school's calendars are incomplete, so attendance dates outside them still count).
+-- attendance_recorded: whether attendance was really taken that year. Attendance is exception-based, so
+-- a year with almost no absence or tardy rows is unrecorded, not perfect: its rates are "not measured",
+-- never 100%. The test is at least one exception for every two enrolled students.
 CREATE TABLE k12f_year_days AS
-SELECT y.year_id, COUNT(DISTINCT d.day_date) AS school_days, MIN(d.day_date) AS first_day, MAX(d.day_date) AS last_day
+SELECT y.year_id, COUNT(DISTINCT d.day_date) AS school_days, MIN(d.day_date) AS first_day, MAX(d.day_date) AS last_day,
+       (SELECT COUNT(*) FROM k12_enrollment e WHERE e.year_id = y.year_id AND e.is_active = 1) > 0
+       AND (SELECT COUNT(*) FROM k12_daily_attendance a JOIN k12_attendance_code c ON c.code_id = a.code_id WHERE a.year_id = y.year_id AND c.code <> 'N')
+         >= 0.5 * (SELECT COUNT(*) FROM k12_enrollment e WHERE e.year_id = y.year_id AND e.is_active = 1) AS attendance_recorded
 FROM k12_year y
 LEFT JOIN (
   SELECT year_id, day_date FROM k12_school_day WHERE membership > 0
@@ -81,7 +87,7 @@ JOIN k12_year y ON y.year_id = e.year_id
 LEFT JOIN k12_grade_level g ON g.grade_level_id = e.grade_level_id;;
 ALTER TABLE k12f_enrollment ADD PRIMARY KEY (enrollment_id), ADD KEY (student_key), ADD KEY (year_id);;
 
--- Daily attendance with its code's meaning. Non-member rows are kept but never count as absence.
+-- Daily attendance with its code's meaning. Rows for days outside membership are kept but never count as absence.
 CREATE TABLE k12f_attendance AS
 SELECT a.enrollment_id, a.year_id, a.day_date, DATE_FORMAT(a.day_date, '%Y-%m') AS month_key, c.code, COALESCE(c.description, c.code) AS code_description, c.category, c.excused,
        CASE c.category WHEN 'absence' THEN 1.0 WHEN 'half_day_absence' THEN 0.5 ELSE 0 END AS absence_days,
@@ -93,15 +99,17 @@ ALTER TABLE k12f_attendance ADD KEY (enrollment_id), ADD KEY (year_id);;
 -- Per student-year attendance rollup. Chronic absence: absent 10% or more of the year's school days
 -- (the common US definition; the threshold is the chronic_absence_pct setting in the semantic model).
 CREATE TABLE k12f_attendance_summary AS
-SELECT e.enrollment_id, e.year_id, d.school_days,
-       COALESCE(SUM(a.absence_days), 0) AS absence_days,
-       COALESCE(SUM(a.is_tardy), 0) AS tardies,
-       COALESCE(SUM(CASE WHEN a.excused = 'Unexcused' THEN a.absence_days ELSE 0 END), 0) AS unexcused_absence_days,
-       CASE WHEN d.school_days > 0 THEN COALESCE(SUM(a.absence_days), 0) / d.school_days * 100 END AS absence_pct
+-- In a year where attendance was not recorded every figure is NULL (not measured), never 0.
+SELECT e.enrollment_id, e.year_id,
+       CASE WHEN d.attendance_recorded THEN d.school_days END AS school_days,
+       CASE WHEN d.attendance_recorded THEN COALESCE(SUM(a.absence_days), 0) END AS absence_days,
+       CASE WHEN d.attendance_recorded THEN COALESCE(SUM(a.is_tardy), 0) END AS tardies,
+       CASE WHEN d.attendance_recorded THEN COALESCE(SUM(CASE WHEN a.excused = 'Unexcused' THEN a.absence_days ELSE 0 END), 0) END AS unexcused_absence_days,
+       CASE WHEN d.attendance_recorded AND d.school_days > 0 THEN COALESCE(SUM(a.absence_days), 0) / d.school_days * 100 END AS absence_pct
 FROM k12_enrollment e
 JOIN k12f_year_days d ON d.year_id = e.year_id
 LEFT JOIN k12f_attendance a ON a.enrollment_id = e.enrollment_id
-GROUP BY e.enrollment_id, e.year_id, d.school_days;;
+GROUP BY e.enrollment_id, e.year_id, d.school_days, d.attendance_recorded;;
 ALTER TABLE k12f_attendance_summary ADD PRIMARY KEY (enrollment_id);;
 
 -- Incidents with what happened and what was done, one row per incident and infraction.
@@ -119,7 +127,7 @@ SELECT ia.incident_action_id, i.incident_id, i.year_id, i.enrollment_id, COALESC
 FROM k12_incident_action ia
 JOIN (SELECT DISTINCT incident_id, year_id, enrollment_id FROM k12_incident) i ON i.incident_id = ia.incident_id
 LEFT JOIN k12_action ac ON ac.action_id = ia.action_id;;
-ALTER TABLE k12f_incident_action ADD KEY (enrollment_id), ADD KEY (year_id);;
+ALTER TABLE k12f_incident_action ADD KEY (incident_id), ADD KEY (enrollment_id), ADD KEY (year_id);;
 
 -- Per student-year behaviour rollup.
 CREATE TABLE k12f_behavior_summary AS

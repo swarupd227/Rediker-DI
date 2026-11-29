@@ -17,7 +17,7 @@ if (live && !hasClaudeCredentials()) {
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
 const pool = readerPool();
 const semantic = await SemanticService.create(pool, 'murthys_academy');
-const audit = new AuditLog(join(tmpdir(), 'rdi-eval'));
+const audit = new AuditLog({ dir: join(tmpdir(), `rdi-eval-${Date.now()}`) });
 const concierge = new Concierge({ semantic, pool, model: live ? new AnthropicModelClient() : null, audit, tenant: 'murthys_academy' });
 
 interface Recorded {

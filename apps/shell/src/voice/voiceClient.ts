@@ -23,8 +23,6 @@ export interface VoiceState {
   caption: string;
   error: string | null;
   noisy: boolean;
-  /** Approval read-backs that played to the end on this device (FE-VOICE-041). */
-  readBacks: string[];
 }
 
 export interface VoiceClientOptions {
@@ -45,7 +43,7 @@ const NO_SPEECH_FRAMES = 80;
 const MAX_FRAMES = 600;
 
 export class VoiceClient {
-  readonly store = createStore<VoiceState>(() => ({ phase: 'off', partial: '', level: 0, caption: '', error: null, noisy: false, readBacks: [] }));
+  readonly store = createStore<VoiceState>(() => ({ phase: 'off', partial: '', level: 0, caption: '', error: null, noisy: false }));
   private ws: WebSocket | null = null;
   private retry = 1000;
   private stopped = false;
@@ -65,7 +63,7 @@ export class VoiceClient {
   private sources = new Set<AudioBufferSourceNode>();
   /** Sentences queued for captions, with the playback time each one starts. */
   private captions: { at: number; text: string }[] = [];
-  private utteranceEnds = new Map<string, { at: number; approvalId?: string }>();
+  private utteranceEnds = new Map<string, { at: number }>();
   /** Audio after a barge-in is dropped until a new utterance starts; audio frames carry no ID. */
   private dropping = false;
   private current: string | null = null;
@@ -298,7 +296,6 @@ export class VoiceClient {
     for (const [id, end] of this.utteranceEnds) {
       if (end.at > now) continue;
       this.utteranceEnds.delete(id);
-      if (end.approvalId) this.set({ readBacks: [...this.store.getState().readBacks, end.approvalId] });
     }
     const busy = this.sources.size > 0 || this.captions.length > 0 || this.utteranceEnds.size > 0;
     if (busy) this.clock = setTimeout(this.tick, 50);
@@ -353,7 +350,7 @@ export class VoiceClient {
         this.tick();
         return;
       case 'tts.end':
-        if (!m.cancelled && !this.cancelled.has(m.utteranceId)) this.utteranceEnds.set(m.utteranceId, { at: this.playbackTime(), approvalId: m.approvalId });
+        if (!m.cancelled && !this.cancelled.has(m.utteranceId)) this.utteranceEnds.set(m.utteranceId, { at: this.playbackTime() });
         this.tick();
         return;
       case 'error':

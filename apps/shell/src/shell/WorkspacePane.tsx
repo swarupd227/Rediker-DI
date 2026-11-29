@@ -1,18 +1,14 @@
-// The pane beside the conversation (spec 6.2): a task's progress and outputs, or a classic view,
+// The pane beside the conversation (spec 6.2): a task's progress and outputs, or a module page,
 // resizable from 30% to 70%. On tablets and phones it is a sheet.
 import { lazy, Suspense, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { Link, useMatch } from 'react-router';
 import clsx from 'clsx';
 import { ArrowLeft, ExternalLink, Maximize2, MessageSquarePlus, Minimize2, X } from 'lucide-react';
 import { IconButton, Skeleton } from '@rdi/ui';
-import { useSession } from '../session/SessionProvider.tsx';
 import type { ContextRef } from '@rdi/block-schemas';
 import { useUi, viewKey, type WorkspaceView } from './uiStore.ts';
-import { TableWorkspace } from '../workspace/TableWorkspace.tsx';
 import { PagePane } from './PagePane.tsx';
 import styles from './WorkspacePane.module.css';
-
-const MemberRecord = lazy(() => import('../workspace/MemberRecord.tsx').then((m) => ({ default: m.MemberRecord })));
 
 const BlockGrid = lazy(() => import('../workspace/BlockGrid.tsx'));
 const TaskPanel = lazy(() => import('../workspace/TaskPanel.tsx').then((m) => ({ default: m.TaskPanel })));
@@ -33,7 +29,7 @@ export function WorkspacePane({ mode }: { mode: PaneMode }) {
   const askAbout = () => {
     if (!chip || !threadId) return;
     addContext(threadId, chip);
-    // The conversation has to be in view for the question (and any approval it raises): a widened
+    // The conversation has to be in view for the question: a widened
     // pane gives way, and a phone's sheet steps aside.
     if (mode === 'max') toggleWorkspaceMax();
     else if (mode === 'sheet') closeWorkspace();
@@ -100,7 +96,6 @@ export function WorkspacePane({ mode }: { mode: PaneMode }) {
             <span className={styles.askText}>Ask about this</span>
           </button>
         )}
-        {workspace.kind === 'member' && <FullRecordLink token={workspace.ref} />}
         {workspace.kind === 'page' && (
           <Link to={workspace.path} className={styles.fullLink} aria-label={`Open ${workspace.label} as a page`} title="Open as a page">
             <ExternalLink size={14} aria-hidden />
@@ -141,10 +136,6 @@ export function WorkspacePane({ mode }: { mode: PaneMode }) {
 
 function contextFor(v: WorkspaceView): ContextRef | null {
   switch (v.kind) {
-    case 'member':
-      return { type: 'member', ref: v.ref, label: v.label };
-    case 'table':
-      return { type: 'table', ref: v.tableId, label: v.label };
     case 'block':
       return { type: 'table', ref: `block:${v.block.id}`, label: v.label };
     case 'output':
@@ -154,29 +145,12 @@ function contextFor(v: WorkspaceView): ContextRef | null {
   }
 }
 
-function FullRecordLink({ token }: { token: string }) {
-  const { terms } = useSession();
-  return (
-    <Link to={`/${terms.personRoute}/${token}`} className={styles.fullLink} aria-label={`Open the full ${terms.person} page`}>
-      <ExternalLink size={14} aria-hidden />
-    </Link>
-  );
-}
-
 function WorkspaceContent({ view }: { view: WorkspaceView }) {
-  // Actions in the pane (Refer, Why?) continue the conversation beside it.
+  // Actions in the pane (Why?, a breakdown) continue the conversation beside it.
   const threadId = useMatch('/c/:threadId/*')?.params.threadId;
   if (view.kind === 'page') return <PagePane path={view.path} label={view.label} threadId={threadId && threadId !== 'new' ? threadId : undefined} />;
-  if (view.kind === 'table') return <TableWorkspace key={view.tableId} tableId={view.tableId} label={view.label} />;
   if (view.kind === 'task' || view.kind === 'output') {
     return <Suspense fallback={<Skeleton height="240px" radius="md" />}>{view.kind === 'task' ? <TaskPanel threadId={view.threadId} /> : <TaskOutput threadId={view.threadId} blockId={view.blockId} />}</Suspense>;
-  }
-  if (view.kind === 'member') {
-    return (
-      <Suspense fallback={<Skeleton height="240px" radius="md" />}>
-        <MemberRecord key={view.ref} token={view.ref} threadId={threadId && threadId !== 'new' ? threadId : undefined} />
-      </Suspense>
-    );
   }
   return (
     <Suspense fallback={<Skeleton height="240px" radius="md" />}>

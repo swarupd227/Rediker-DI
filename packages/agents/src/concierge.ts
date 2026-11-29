@@ -1,4 +1,4 @@
-// The Concierge, after DI Next: every turn is pre-screened, then routed. Requests to change AdminPlus
+// The Concierge: every turn is pre-screened, then routed. Requests to change AdminPlus
 // are refused in code; a named student opens Student 360; everything else goes to Analytics Q&A.
 // One audit record is written per turn.
 import type { SemanticService } from '@rdi/semantic';
@@ -42,6 +42,11 @@ export class Concierge {
 
   get live() {
     return this.deps.model !== null;
+  }
+
+  /** Switches the model at once (a key saved in AI settings); null goes back to the offline planner. */
+  setModel(model: ModelClient | null) {
+    this.deps.model = model;
   }
 
   async run(who: Persona, turn: Turn, sink: RunSink): Promise<{ outcome: string }> {

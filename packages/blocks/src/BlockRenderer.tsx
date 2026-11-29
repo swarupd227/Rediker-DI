@@ -8,11 +8,8 @@ import { BlockFrame, type FrameStatus } from './frame/BlockFrame.tsx';
 import { KpiGroupView, KpiView } from './kpi/KpiGroupView.tsx';
 import { NoticeView } from './notice/NoticeView.tsx';
 import { PlanStepsView } from './plan/PlanStepsView.tsx';
-import { ApprovalCardView } from './approval/ApprovalCardView.tsx';
 import { ListView } from './list/ListView.tsx';
 import { DefinitionCardView } from './definition/DefinitionCardView.tsx';
-import { LineageGraphView } from './lineage/LineageGraphView.tsx';
-import { FormPreviewView } from './form/FormPreviewView.tsx';
 import { useBlockHost } from './context.tsx';
 import { asAction } from './chart/pointMenu.ts';
 import styles from './BlockRenderer.module.css';
@@ -21,10 +18,6 @@ const ChartView = lazy(() => import('./chart/ChartView.tsx'));
 // Markdown (react-markdown, remark-gfm) stays out of the first load; Home rarely shows text blocks.
 const TextBlockView = lazy(() => import('./text/TextBlockView.tsx').then((m) => ({ default: m.TextBlockView })));
 const TableView = lazy(() => import('./table/TableView.tsx'));
-// Member records appear only for staff with Relationship Manager, so they stay out of the first load.
-const MemberCardView = lazy(() => import('./member/MemberCardView.tsx').then((m) => ({ default: m.MemberCardView })));
-const Member360View = lazy(() => import('./member/Member360View.tsx').then((m) => ({ default: m.Member360View })));
-const ReportCanvasView = lazy(() => import('./report/ReportCanvasView.tsx').then((m) => ({ default: m.ReportCanvasView })));
 
 /**
  * Fetches the code for the blocks nearly every answer shows (text, charts, tables), so it is ready when
@@ -105,78 +98,13 @@ export function BlockRenderer({ block, status = 'complete', progressText }: Bloc
           {complete ? <DefinitionCardView block={b} /> : <TextSkeleton />}
         </BlockFrame>
       );
-    case 'lineage_graph':
-      return (
-        <BlockFrame block={b} status={status} progressText={progressText}>
-          {complete ? <LineageGraphView block={b} /> : <TableSkeleton />}
-        </BlockFrame>
-      );
-    case 'form':
-      return (
-        <BlockFrame block={b} status={status} progressText={progressText}>
-          {complete ? <FormPreviewView block={b} /> : <TableSkeleton />}
-        </BlockFrame>
-      );
     case 'list':
       return (
         <BlockFrame block={b} status={status} progressText={progressText}>
           {complete ? <ListView block={b} /> : <TableSkeleton />}
         </BlockFrame>
       );
-    case 'approval_card':
-      return (
-        <BlockFrame block={b} status={status} tone="approval" bare>
-          {complete ? <ApprovalCardView block={b} /> : <ApprovalSkeleton />}
-        </BlockFrame>
-      );
-    // The card draws its own buttons, so the frame shows no header actions.
-    case 'member_card':
-      return (
-        <BlockFrame block={b} status={status} bare>
-          {complete ? (
-            <Suspense fallback={<MemberSkeleton />}>
-              <MemberCardView block={b} />
-            </Suspense>
-          ) : (
-            <MemberSkeleton />
-          )}
-        </BlockFrame>
-      );
-    // The canvas frames its own widgets; each widget is a full block with its own frame and sources.
-    case 'report_canvas':
-      return (
-        <BlockFrame block={b} status={status} bare>
-          {complete ? (
-            <Suspense fallback={<MemberSkeleton />}>
-              <ReportCanvasView block={b} />
-            </Suspense>
-          ) : (
-            <MemberSkeleton />
-          )}
-        </BlockFrame>
-      );
-    case 'member_360':
-      return (
-        <BlockFrame block={b} status={status} bare>
-          {complete ? (
-            <Suspense fallback={<MemberSkeleton />}>
-              <Member360View block={b} />
-            </Suspense>
-          ) : (
-            <MemberSkeleton />
-          )}
-        </BlockFrame>
-      );
   }
-}
-
-function MemberSkeleton() {
-  return (
-    <div className={styles.approvalSkeleton} aria-hidden>
-      <Skeleton height="40px" width="40%" radius="md" />
-      <Skeleton height="56px" radius="md" />
-    </div>
-  );
 }
 
 function ChartBlockView({ block, status, progressText }: { block: ChartBlock; status: FrameStatus; progressText?: string }) {
@@ -255,17 +183,6 @@ function TableSkeleton() {
   );
 }
 
-function ApprovalSkeleton() {
-  return (
-    <div className={styles.approvalSkeleton} aria-hidden>
-      <Skeleton height="14px" width="30%" />
-      <Skeleton height="22px" width="70%" />
-      <Skeleton height="96px" radius="md" />
-      <Skeleton height="36px" width="50%" />
-    </div>
-  );
-}
-
 const noData = (block: Block): NoticeBlock => ({
   id: block.id,
   type: 'notice',
@@ -283,7 +200,7 @@ function invalidNotice(block: Block | StreamingEnvelope, reason: string): Notice
   const raw = block as Partial<StreamingEnvelope>;
   const message =
     reason === 'unsupported_version'
-      ? 'This result needs a newer version of DI Next. Reload to update.'
+      ? 'This result needs a newer version of Rediker DI. Reload to update.'
       : reason === 'not_implemented' || reason === 'unknown_type'
         ? 'This kind of result cannot be shown here yet.'
         : 'This result could not be displayed because it failed validation.';

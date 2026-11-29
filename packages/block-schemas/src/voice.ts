@@ -3,7 +3,7 @@
 // utterance most recently announced with tts.sentence. Text frames carry these JSON messages.
 
 /** Phrases the gateway speaks on the client's behalf. Fixed, so the client never sends text to speak. */
-export type VoicePhrase = 'needs_screen_approval' | 'press_approve' | 'say_confirm' | 'not_heard';
+export type VoicePhrase = 'not_heard';
 
 export type VoiceClientMessage =
   | {
@@ -24,7 +24,7 @@ export type VoiceClientMessage =
 
 /** A spoken number the client must resolve to a named record on screen before use (FE-VOICE-051). */
 export interface SpokenIdentifier {
-  kind: 'member' | 'account';
+  kind: 'student';
   last4: string;
 }
 
@@ -35,7 +35,7 @@ export type VoiceServerMessage =
       type: 'transcript.final';
       /** What was heard, with SSNs and card numbers already removed. */
       text: string;
-      /** The text after banking normalisation (spec 7.7); this is what goes in the input box. */
+      /** The text after school-language normalisation (spec 7.7); this is what goes in the input box. */
       normalised: string;
       confidence: number;
       identifiers: SpokenIdentifier[];
@@ -44,8 +44,8 @@ export type VoiceServerMessage =
   | { type: 'noise.warning' }
   /** A sentence about to play: the client shows it as the caption while its audio plays. */
   | { type: 'tts.sentence'; utteranceId: string; index: number; text: string }
-  | { type: 'tts.start'; utteranceId: string; text: string; approvalId?: string }
-  | { type: 'tts.end'; utteranceId: string; approvalId?: string; cancelled?: boolean }
+  | { type: 'tts.start'; utteranceId: string; text: string }
+  | { type: 'tts.end'; utteranceId: string; cancelled?: boolean }
   | { type: 'barge_in.ack' }
   | { type: 'error'; code: 'STT_UNAVAILABLE' | 'TTS_UNAVAILABLE' | 'NOT_CONFIGURED' | 'BAD_MESSAGE'; message: string; retryAfterMs?: number }
   | { type: 'pong' };

@@ -40,6 +40,7 @@ export const GOLDEN: EvalCase[] = [
   { id: 'watch', persona: 'dean', question: 'Which students are on the watch list?', outcome: 'answer', metric: ['watch_list_students'] },
   // Registrar
   { id: 'no-emergency', persona: 'registrar', question: 'Which students have no emergency contact?', outcome: 'answer', metric: ['students_without_emergency_contact'] },
+  { id: 'no-emergency-g9', persona: 'registrar', question: 'Which students have no emergency contact in grade 9?', outcome: 'answer', metric: ['students_without_emergency_contact'], says: /Grade level is 9/ },
   { id: 'no-email', persona: 'registrar', question: 'How many students have no guardian email by grade?', outcome: 'answer', metric: ['students_without_guardian_email'], by: 'grade_level' },
   // Academics: the gap is said, never filled with zeros
   { id: 'class-size', persona: 'principal', question: 'What is the average class size by department?', outcome: 'answer', metric: ['average_class_size'], by: 'department' },

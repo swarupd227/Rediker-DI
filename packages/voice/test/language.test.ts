@@ -1,45 +1,45 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { approvalReadBack, classifyConfirmation, normaliseTranscript, sentences, speakable } from '../src/index.ts';
+import { normaliseTranscript, sentences, speakable } from '../src/index.ts';
 
 const n = (s: string) => normaliseTranscript(s).normalised;
 
-describe('spoken banking language (spec 7.7)', () => {
-  it('turns magnitudes into money and numbers', () => {
-    expect(n('loans over two point five million dollars')).toBe('Loans over $2,500,000');
-    expect(n('balances above sixty thousand')).toBe('Balances above 60,000');
-    expect(n('refer her for about 60 thousand dollars')).toBe('Refer her for about $60,000');
-    expect(n('$2.5 million in new loans')).toBe('$2,500,000 in new loans');
+describe('spoken school language (spec 7.7)', () => {
+  it('turns quantities into numerals', () => {
+    expect(n('students absent more than ten days')).toBe('Students absent more than 10 days');
+    expect(n('fees over two point five thousand dollars')).toBe('Fees over $2,500');
+    expect(n('students with three plus incidents')).toBe('Students with 3+ incidents');
+    expect(n('absences in q three')).toBe('Absences in Q3');
   });
 
-  it('handles basis points, quarters, buckets and report names', () => {
-    expect(n('rates up fifty bips')).toBe('Rates up 0.50% (50 bp)');
-    expect(n('loan growth for q three versus q two')).toBe('Loan growth for Q3 versus Q2');
-    expect(n('deposits in the third quarter')).toBe('Deposits in the Q3');
-    expect(n('delinquency sixty plus by branch')).toBe('Delinquency 60+ by branch');
-    expect(n('show the five three hundred')).toBe('Show the 5300 Call Report');
+  it('says grade levels the way the data names them', () => {
+    expect(n('ninth grade attendance')).toBe('Grade 9 attendance');
+    expect(n('how many ninth graders are absent')).toBe('How many grade 9 students are absent');
+    expect(n('chronic absence in grade nine')).toBe('Chronic absence in grade 9');
+    expect(n('kinder enrollment')).toBe('Kindergarten enrollment');
+    expect(n('pre k students')).toBe('Pre-K students');
+  });
+
+  it('writes school years and homerooms as codes', () => {
+    expect(n('attendance for twenty twenty-six twenty-seven')).toBe('Attendance for 2026-27');
+    expect(n('enrollment from 2025 to 2026')).toBe('Enrollment from 2025-26');
+    expect(n('students in homeroom nine b')).toBe('Students in homeroom 9B');
   });
 
   it('rejoins acronyms the recogniser splits', () => {
-    expect(n('get me ready for the next al co meeting')).toBe('Get me ready for the next ALCO meeting');
-    expect(n('refer her for a he lock')).toBe('Refer her for a HELOC');
-    expect(n('which he locks are stalled')).toBe('Which HELOCs are stalled');
-    expect(n('what does F F I E C require')).toBe('What does FFIEC require');
-    expect(n('the due from C U S O account')).toBe('The due from CUSO account');
-    // Ordinary words that happen to start the same way are left alone.
-    expect(n('help lock the card')).toBe('Help lock the card');
+    expect(n('students with a g p a under two')).toBe('Students with a GPA under two');
+    expect(n('how many students have an i e p')).toBe('How many students have an IEP');
   });
 
   it('leaves ordinary words alone', () => {
-    expect(n('show me the one at Westport')).toBe('Show me the one at Westport');
-    expect(n('refer Suzanne Jackson for a HELOC she prefers email')).toBe('Refer Suzanne Jackson for a HELOC she prefers email');
+    expect(n('show me the one in homeroom with Ms Ortiz')).toBe('Show me the one in homeroom with Ms Ortiz');
   });
 
-  it('flags spoken member numbers for an on-screen lookup and keeps only four digits', () => {
-    const r = normaliseTranscript('show member four five two one');
-    expect(r.normalised).toBe('Show member …4521');
-    expect(r.identifiers).toEqual([{ kind: 'member', last4: '4521' }]);
-    expect(normaliseTranscript('account number 004521998877 balance').normalised).toBe('Account …8877 balance');
+  it('flags spoken student numbers for an on-screen lookup and keeps only four digits', () => {
+    const r = normaliseTranscript('show student four five two one');
+    expect(r.normalised).toBe('Show student …4521');
+    expect(r.identifiers).toEqual([{ kind: 'student', last4: '4521' }]);
+    expect(normaliseTranscript('student number 20261234 attendance').normalised).toBe('Student …1234 attendance');
   });
 
   it('removes SSNs and card numbers before anything is stored (spec 7.9)', () => {
@@ -49,30 +49,13 @@ describe('spoken banking language (spec 7.7)', () => {
   });
 });
 
-describe('confirmations (spec 7.6)', () => {
-  it('accepts only clear confirmations', () => {
-    expect(classifyConfirmation('Confirm.')).toBe('confirm');
-    expect(classifyConfirmation('yes, do it')).toBe('confirm');
-    expect(classifyConfirmation('sure')).toBe('ambiguous');
-    expect(classifyConfirmation('okay, but change the time')).toBe('ambiguous');
-    expect(classifyConfirmation('no')).toBe('deny');
-    expect(classifyConfirmation('show loans by branch')).toBeNull();
-  });
-
-  it('reads back medium cards and never offers voice for high ones', () => {
-    expect(approvalReadBack({ summary: 'Send 1 HELOC referral to the Westport Lending Queue', riskTier: 'medium' }, true)).toBe('This will send 1 HELOC referral to the Westport Lending Queue. Say confirm, or press Approve.');
-    expect(approvalReadBack({ summary: 'Send 1 HELOC referral to the Westport Lending Queue', riskTier: 'medium' }, false)).toMatch(/press Approve\.$/);
-    expect(approvalReadBack({ summary: 'Approve October incentive payouts for Westport branch', riskTier: 'high' }, true)).toBe('This needs your approval on screen.');
-  });
-});
-
 describe('text for listening (spec 7.11)', () => {
   it('says figures as words and never reads identifiers in full', () => {
-    expect(speakable('Total loan balance is **$1.21B**, up **0.4%**. Delinquency rose **5 bp**.')).toBe('Total loan balance is 1.21 billion dollars, up 0.4 percent. Delinquency rose 5 basis points.');
-    expect(speakable('Northgate fell -$1.1M. Suzanne Jackson (…4521) at 60+ days.')).toBe('Northgate fell minus 1.1 million dollars. Suzanne Jackson ending in 4521 at 60 plus days.');
-    expect(speakable('Referral **#88227** for about $60,000.')).toBe('Referral number 88227 for about 60,000 dollars.');
-    expect(speakable('4 people, **$790.00** in all, and $12.50 more.')).toBe('4 people, 790 dollars in all, and 12.50 dollars more.');
-    expect(speakable('Account 004521998877')).toBe('Account ending in 8877');
+    expect(speakable('Attendance is **95.8%**, up **0.4%**.')).toBe('Attendance is 95.8 percent, up 0.4 percent.');
+    expect(speakable('Maya Chen (…4521) missed 12 days, 3+ incidents.')).toBe('Maya Chen ending in 4521 missed 12 days, 3 plus incidents.');
+    expect(speakable('Incident **#88227** this week.')).toBe('Incident number 88227 this week.');
+    expect(speakable('4 students, **$790.00** in fees, and $12.50 more.')).toBe('4 students, 790 dollars in fees, and 12.50 dollars more.');
+    expect(speakable('Student 20261234')).toBe('Student ending in 1234');
   });
 
   it('splits sentences for captions', () => {

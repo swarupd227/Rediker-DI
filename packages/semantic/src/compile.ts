@@ -124,7 +124,8 @@ export function compile(request: SemanticQueryRequest, ctx: QueryContext, env: C
       if (!g.measures.includes(measureName)) g.measures.push(measureName);
       groups.set(source.name, g);
     }
-    lineage.push({ metric: m.name, measures: m.measures, tables: [...tables].sort() });
+    // In the model's order of importance: the first tables are the ones an answer cites.
+    lineage.push({ metric: m.name, measures: m.measures, tables: [...tables] });
   }
 
   const parts: CompiledPart[] = [...groups.entries()]

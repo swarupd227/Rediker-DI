@@ -1,13 +1,12 @@
 // Session bootstrap (spec 11.3): load the session, open the main stream, then render. Holds the
 // API client, stream store and connection for the whole shell. Tokens would live in memory here
-// (FE-ARCH-061); the mock Experience Layer needs none.
+// (FE-ARCH-061); the demo access gate needs none.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { RotateCw } from 'lucide-react';
 import { Button } from '@rdi/ui';
 import type { AppId, AppNotification, ContextRef, Session } from '@rdi/block-schemas';
 import { createApiClient, createStreamStore, newClientMessageId, StreamConnection, type ApiClient, type ConnectionState, type StreamStore } from '@rdi/stream-client';
-import { terminology, type Terms } from './terminology.ts';
 import styles from './SessionProvider.module.css';
 
 export interface SessionValue {
@@ -16,14 +15,13 @@ export interface SessionValue {
   stream: StreamStore;
   connection: StreamConnection;
   connState: ConnectionState;
-  terms: Terms;
   can: (app: AppId) => boolean;
   notifications: AppNotification[];
   /** A deleted task's notices go with it. */
   dropThreadNotices: (threadId: string) => void;
   markRead: (ids: string[]) => void;
   /** Sends a message to a thread, following it first so its events arrive (spec 12.3). */
-  send: (threadId: string, text: string, context?: ContextRef[], slashCommand?: string, opts?: SendOptions) => Promise<void>;
+  send: (threadId: string, text: string, context?: ContextRef[], opts?: SendOptions) => Promise<void>;
   /** Creates a thread for a request asked outside a conversation (Home, palette) and sends it. */
   startThread: (text: string, context?: ContextRef[], opts?: SendOptions) => Promise<string>;
   switchPersona: (persona: string) => void;
@@ -45,8 +43,8 @@ export const useSession = () => {
   return v;
 };
 
-// Developer persona switching works against the mock Experience Layer only.
-const PERSONA_KEY = 'dinext.dev.persona';
+// Developer persona switching, for the demo personas the server offers.
+const PERSONA_KEY = 'rdi.dev.persona';
 const readPersona = () => {
   try {
     return new URLSearchParams(location.search).get('persona') ?? localStorage.getItem(PERSONA_KEY) ?? undefined;
@@ -79,11 +77,7 @@ function SessionBootstrap({ children }: { children: ReactNode }) {
       store: stream,
       clientVersion: '0.2.0',
       onState: setConnState,
-      onNotification: (n) => {
-        setNotifications((xs) => [n, ...xs.filter((x) => x.id !== n.id)]);
-        // A new card joins Home at once. A decided one stays there, showing how it ended.
-        if (n.group === 'approvals' && !n.read) void queryClient.invalidateQueries({ queryKey: ['home'] });
-      },
+      onNotification: (n) => setNotifications((xs) => [n, ...xs.filter((x) => x.id !== n.id)]),
       url: async () => {
         const res = await fetch('/v1/stream/ticket', { method: 'POST' });
         if (!res.ok) throw new Error('ticket');
@@ -134,10 +128,10 @@ function SessionBootstrap({ children }: { children: ReactNode }) {
   );
 
   const send = useCallback(
-    async (threadId: string, text: string, context: ContextRef[] = [], slashCommand?: string, opts: SendOptions = {}) => {
+    async (threadId: string, text: string, context: ContextRef[] = [], opts: SendOptions = {}) => {
       live.connection.subscribe(threadId);
       opts.beforeSend?.(threadId);
-      await api.sendMessage(threadId, { clientMessageId: newClientMessageId(), input: { kind: 'text', text }, inputChannel: opts.channel ?? 'text', context, slashCommand });
+      await api.sendMessage(threadId, { clientMessageId: newClientMessageId(), input: { kind: 'text', text }, inputChannel: opts.channel ?? 'text', context });
       void queryClient.invalidateQueries({ queryKey: ['threads'] });
     },
     [api, live],
@@ -146,7 +140,7 @@ function SessionBootstrap({ children }: { children: ReactNode }) {
   const startThread = useCallback(
     async (text: string, context: ContextRef[] = [], opts: SendOptions = {}) => {
       const t = await api.createThread();
-      await send(t.threadId, text, context, undefined, opts);
+      await send(t.threadId, text, context, opts);
       return t.threadId;
     },
     [api, send],
@@ -171,7 +165,6 @@ function SessionBootstrap({ children }: { children: ReactNode }) {
       stream: live.stream,
       connection: live.connection,
       connState,
-      terms: terminology(session.tenant.institutionType),
       can: (app) => apps.has(app),
       notifications,
       dropThreadNotices,
@@ -186,7 +179,7 @@ function SessionBootstrap({ children }: { children: ReactNode }) {
     return (
       <div className={styles.splash} role="alert">
         <p className={styles.title}>DI could not start</p>
-        <p className={styles.detail}>The Experience Layer did not answer. If you are running locally, start the mock server with npm run dev.</p>
+        <p className={styles.detail}>The Experience Layer did not answer. If you are running locally, start the server with npm run dev.</p>
         <Button icon={<RotateCw size={16} aria-hidden />} onClick={() => void sessionQuery.refetch()}>
           Try again
         </Button>

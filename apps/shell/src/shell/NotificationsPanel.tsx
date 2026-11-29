@@ -1,10 +1,10 @@
-// Notifications (spec 8.4): approvals, workflow, system and agent runs, each with its own unread
+// Notifications (spec 8.4): system notices and DI activity, each with its own unread
 // count. New items arrive over the main stream without a reload (FE-NOTE-001, FE-NOTE-002).
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import * as Popover from '@radix-ui/react-popover';
 import clsx from 'clsx';
-import { Bell, Bot, CheckCheck, Inbox, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { Bell, Bot, CheckCheck, TriangleAlert } from 'lucide-react';
 import { IconButton } from '@rdi/ui';
 import type { AppNotification, NotificationGroup } from '@rdi/block-schemas';
 import { useSession } from '../session/SessionProvider.tsx';
@@ -12,13 +12,11 @@ import styles from './NotificationsPanel.module.css';
 
 const GROUPS: { id: NotificationGroup | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
-  { id: 'approvals', label: 'Approvals' },
-  { id: 'workflow', label: 'Workflow' },
   { id: 'system', label: 'System' },
   { id: 'agent_runs', label: 'DI activity' },
 ];
 
-const icon: Record<NotificationGroup, typeof Bell> = { approvals: ShieldAlert, workflow: Inbox, system: TriangleAlert, agent_runs: Bot };
+const icon: Record<NotificationGroup, typeof Bell> = { system: TriangleAlert, agent_runs: Bot };
 
 const ago = (iso: string) => {
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);

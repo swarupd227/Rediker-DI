@@ -1,4 +1,4 @@
-# Local warehouse for Rediker DI: MySQL 8.4, the same engine DI Next runs on (and Azure Database for MySQL).
+# Local warehouse for Rediker DI: MySQL 8.4, the same engine as Azure Database for MySQL.
 services:
   mysql:
     image: mysql:8.4

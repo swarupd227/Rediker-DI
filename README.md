@@ -2,9 +2,7 @@
 
 A natural-language Data Intelligence platform for K-12 school administration, built on Rediker AdminPlus data. Staff ask questions in plain English ("Which students are at risk of chronic absence?", "Top infractions by grade") and get answers whose every figure is computed and checked in code from governed definitions, never typed by a model.
 
-Rediker DI is the school-domain counterpart of DI Next (the Kinective credit-union/bank platform). It reuses DI Next's domain-agnostic core and replaces everything banking-specific.
-
-| Kept from DI Next | Rebuilt for schools |
+| Platform | School domain |
 |---|---|
 | Shell (conversation, workspace, command palette), design tokens, UI and block renderers, stream client and protocol | `k12_*` warehouse extracted from Rediker's SQL Server, with the source's data traps cleaned in one place |
 | Grounded answers: the model fills a typed request, SQL is compiled deterministically, every number is a placeholder resolved and verified in code (`answer.ts`) | K-12 semantic model: enrolment, attendance, chronic absence, behavior, early warning, curriculum, family contacts |
@@ -53,7 +51,7 @@ Copy `.env.example` to `.env` and set `DI_ANTHROPIC_API_KEY` for live Claude ans
 - Year-scoped lookups must join on `YearID` too.
 - Soft deletes come in three forms: `DeleteStatus = 0`, `IsDeleted = 0`, and `SectionStudent.DeleteStatus <> 'D'`.
 - `1900-01-01` means "no date".
-- Attendance code `N` (non-member) is not an absence.
+- Attendance code `N` (a day outside membership, when the student was not enrolled) is not an absence.
 - Discipline incidents are copied into later years at rollover, and exact copies are counted once. An incident can carry several infractions.
 
 It never extracts passwords, photos, addresses, e-mail addresses, phone numbers, medical, IEP or fee fields. It keeps only whether a contact has an e-mail or phone on file.
@@ -72,8 +70,8 @@ packages/
   semantic/    K-12 model (k12.yaml, schools/<tenant>.yaml), compiler, catalog search, service, student lists
   agents/      Concierge, Analytics Q&A, answer grounding, Student 360, module views and Home, audit
   server/      REST + WebSocket experience server, personas, evals
-  block-schemas, blocks, ui, tokens, stream-client, voice   (from DI Next)
-apps/shell/    the DI Next shell, with K-12 navigation, Student 360 and module pages
+  block-schemas, blocks, ui, tokens, stream-client, voice   block contract, renderers, design system, stream protocol, voice
+apps/shell/    the web shell: conversation, Home, Student 360, module pages, audit log, AI settings
 ```
 
 ## Not done yet
@@ -84,4 +82,3 @@ apps/shell/    the DI Next shell, with K-12 navigation, Student 360 and module p
 - Report Builder and scheduled reports for schools.
 - Voice.
 - Azure deployment.
-- Many DI Next shell pages for banking modules are still in the code, unreachable from the K-12 navigation, and should be removed.

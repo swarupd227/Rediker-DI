@@ -17,7 +17,6 @@ export interface VoiceStatus {
 interface Utterance {
   id: string;
   text: string;
-  approvalId?: string;
 }
 
 interface Connection {
@@ -50,7 +49,6 @@ function level(pcm: Uint8Array) {
 export class VoiceGateway {
   private readonly wss = new WebSocketServer({ noServer: true });
   private readonly connections = new Set<Connection>();
-  private readonly readBacks = new Set<string>();
 
   constructor(private readonly opts: { provider: SpeechProvider | null; language?: string; unavailableReason?: string }) {}
 
@@ -62,24 +60,19 @@ export class VoiceGateway {
     return this.opts.provider?.name ?? null;
   }
 
-  /** True once an approval card's spoken summary has played to the end (FE-VOICE-041). */
-  readBackDone(approvalId: string) {
-    return this.readBacks.has(approvalId);
-  }
-
   /** Call after the caller has validated the one-time ticket. */
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, ctx: { vocabulary: string[] }) {
     this.wss.handleUpgrade(req, socket, head, (ws) => this.attach(ws, ctx.vocabulary));
   }
 
   /** Speaks to every socket following the thread with speech on (voice-initiated answers). */
-  speak(threadId: string, text: string, meta: { approvalId?: string } = {}) {
+  speak(threadId: string, text: string) {
     if (!this.opts.provider || !text.trim()) return 0;
     let n = 0;
     for (const c of this.connections) {
       const sub = c.subs.get(threadId);
       if (!sub?.enabled) continue;
-      this.enqueue(c, { id: nextId(), text, approvalId: meta.approvalId });
+      this.enqueue(c, { id: nextId(), text });
       n++;
     }
     return n;
@@ -190,7 +183,7 @@ export class VoiceGateway {
     c.playing = null;
     if (current) {
       current.cancel();
-      this.send(c, { type: 'tts.end', utteranceId: current.utterance.id, approvalId: current.utterance.approvalId, cancelled: true });
+      this.send(c, { type: 'tts.end', utteranceId: current.utterance.id, cancelled: true });
     }
     if (ack) this.send(c, { type: 'barge_in.ack' });
   }
@@ -215,7 +208,7 @@ export class VoiceGateway {
           cancelCurrent();
         },
       };
-      this.send(c, { type: 'tts.start', utteranceId: u.id, text: u.text, approvalId: u.approvalId });
+      this.send(c, { type: 'tts.start', utteranceId: u.id, text: u.text });
       let failed = false;
       const parts = sentences(u.text);
       for (let i = 0; i < parts.length && !cancelled; i++) {
@@ -242,8 +235,7 @@ export class VoiceGateway {
       if (cancelled) return;
       c.playing = null;
       // A read-back that played to the end makes a spoken confirmation acceptable.
-      if (u.approvalId && !failed) this.readBacks.add(u.approvalId);
-      this.send(c, { type: 'tts.end', utteranceId: u.id, approvalId: u.approvalId });
+      this.send(c, { type: 'tts.end', utteranceId: u.id });
     }
   }
 }

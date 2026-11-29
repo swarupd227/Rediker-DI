@@ -4,7 +4,7 @@ import type { BlockAction, ChartBlock } from '@rdi/block-schemas';
 import { formatValue } from '../format.ts';
 
 export interface ChartPoint {
-  /** The category clicked: a branch, a product, a month. */
+  /** The category clicked: a grade, a course, a month. */
   x: string;
   /** The series clicked (or the first one), and its value at that category. */
   series: string;
@@ -20,7 +20,7 @@ export interface PointChoice {
 
 const MONTHS = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|^\d{4}-\d{2}|^q[1-4]\b|\b(?:19|20)\d{2}\b/i;
 
-/** Whether the categories run along time (months, quarters, years) rather than branches or products. */
+/** Whether the categories run along time (months, quarters, years) rather than grades or courses. */
 export function isTimeAxis(block: ChartBlock): boolean {
   const xDim = block.data.dataset.dimensions.find((d) => d.name === block.data.series[0]?.encode.x);
   if (xDim?.type === 'time') return true;
@@ -53,7 +53,7 @@ export function pointMenu(block: ChartBlock, point: ChartPoint, drill?: BlockAct
     return block.data.pointActions.map((a) => ({ id: a.id, kind: a.kind, label: fill(a.label, point, valueText).slice(0, 60), question: fill(a.question, point, valueText) }));
   }
   const metric = metricName(block, point);
-  // "Delinquency 60+" reads "delinquency 60+" mid-sentence; "NIM" and "ROA" keep their capitals.
+  // "Chronic absence rate" reads "chronic absence rate" mid-sentence; "GPA" and "ADA" keep their capitals.
   const lower = /^[A-Z][a-z]/.test(metric) ? metric.charAt(0).toLowerCase() + metric.slice(1) : metric;
   const time = isTimeAxis(block);
   const choices: PointChoice[] = [];
@@ -63,7 +63,7 @@ export function pointMenu(block: ChartBlock, point: ChartPoint, drill?: BlockAct
   } else {
     choices.push(
       time
-        ? { id: 'drill', kind: 'drill', label: `${point.x} by branch`.slice(0, 60), question: `Show ${lower} by branch for ${point.x}` }
+        ? { id: 'drill', kind: 'drill', label: `${point.x} by grade`.slice(0, 60), question: `Show ${lower} by grade for ${point.x}` }
         : { id: 'drill', kind: 'drill', label: `Break down ${point.x}`.slice(0, 60), question: `Break down ${lower} for ${point.x}` },
     );
   }

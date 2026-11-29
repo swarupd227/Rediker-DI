@@ -1,4 +1,4 @@
-// Pre-screen, from DI Next (spec 23.3.1 step 3, 26.4): identifiers are replaced before any model call.
+// Pre-screen (spec 23.3.1 step 3, 26.4): identifiers are replaced before any model call.
 // For a school that means student numbers (AdminPlus UniqueIDs are 8 digits), SSNs, card numbers and
 // pasted keys. A student number becomes a session token the server can still resolve for a lookup;
 // the model only ever sees the token.
@@ -38,7 +38,7 @@ export function prescreen(input: string, counter = { n: 0 }): Prescreened {
   };
   let text = input.slice(0, MAX_INPUT_CHARS);
   // eslint-disable-next-line no-control-regex -- stripping control characters is the point
-  text = text.replace(/[​-‍﻿\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+  text = text.replace(/[\u200B-\u200D\uFEFF\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
   text = text.replace(/\b(?:sk-ant-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{32,}|AKIA[0-9A-Z]{16})\b/g, () => {
     findings.push({ kind: 'secret', token: '⟨SECRET⟩' });
     return '⟨SECRET⟩';

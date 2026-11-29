@@ -18,7 +18,6 @@ import styles from './AuditLogPage.module.css';
 
 const OUTCOMES: Record<string, { label: string; tone: BadgeTone }> = {
   answer: { label: 'Answered', tone: 'success' },
-  approval_requested: { label: 'Sent for approval', tone: 'info' },
   clarify: { label: 'Asked to clarify', tone: 'warning' },
   unmatched: { label: 'No measure for it', tone: 'warning' },
   not_supported: { label: 'Out of scope', tone: 'warning' },
@@ -92,7 +91,7 @@ export function AuditLogPage() {
         <>
           <DiTake
             take={{
-              headline: d.totals.runs ? `${d.totals.runs.toLocaleString('en-US')} ${d.totals.runs === 1 ? 'run' : 'runs'} ${inPeriod}${d.totals.failed || d.totals.refused ? `: ${[d.totals.failed ? `${d.totals.failed} failed` : '', d.totals.refused ? `${d.totals.refused} refused for access` : ''].filter(Boolean).join(', ')}` : ', none failed'}. ${d.totals.approvals ? `${d.totals.approvals} sent changes for approval.` : 'None asked to change anything.'}` : `No agent runs ${inPeriod}.`,
+              headline: d.totals.runs ? `${d.totals.runs.toLocaleString('en-US')} ${d.totals.runs === 1 ? 'run' : 'runs'} ${inPeriod}${d.totals.failed || d.totals.refused ? `: ${[d.totals.failed ? `${d.totals.failed} failed` : '', d.totals.refused ? `${d.totals.refused} refused for access` : ''].filter(Boolean).join(', ')}` : ', none failed'}. DI reads data only; no run changed anything.` : `No agent runs ${inPeriod}.`,
               action: d.totals.failed ? { label: 'Ask why runs failed', ask: `Which agent runs failed ${inPeriod}, and why?` } : undefined,
             }}
           />
@@ -102,7 +101,6 @@ export function AuditLogPage() {
               { label: 'Runs', value: d.totals.runs.toLocaleString('en-US'), detail: inPeriod },
               { label: 'Failed', value: String(d.totals.failed), tone: d.totals.failed ? 'danger' : 'neutral' },
               { label: 'Refused for access', value: String(d.totals.refused), tone: d.totals.refused ? 'warning' : 'neutral' },
-              { label: 'Sent for approval', value: String(d.totals.approvals) },
               { label: 'Model cost', value: usd(d.totals.costUsd) },
             ]}
           />
@@ -229,7 +227,6 @@ function RunRow({ run, everyone, onOpen }: { run: AuditRunSummary; everyone: boo
       </td>
       <td>
         <Badge tone={o.tone}>{o.label}</Badge>
-        {run.approvals > 0 && <span className={styles.sub}>{run.approvals === 1 ? '1 approval' : `${run.approvals} approvals`}</span>}
       </td>
       <td className={styles.num}>{run.steps || run.toolCalls || '—'}</td>
       <td className={styles.num}>{duration(run.durationMs)}</td>

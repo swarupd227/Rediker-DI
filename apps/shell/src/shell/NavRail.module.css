@@ -303,10 +303,6 @@
   color: var(--color-text-muted);
 }
 
-.taskIcon.needs_you {
-  color: var(--color-status-warning-text);
-}
-
 .taskIcon.running {
   color: var(--color-accent-text);
 }

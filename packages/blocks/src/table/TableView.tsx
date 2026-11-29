@@ -3,8 +3,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type React from 'react';
 import type { TableBlock } from '@rdi/block-schemas';
-import { Download } from 'lucide-react';
-import { Button, Menu, TextInput } from '@rdi/ui';
+import { Button, TextInput } from '@rdi/ui';
 import { useBlockHost } from '../context.tsx';
 import { formatInstant, formatValue } from '../format.ts';
 import styles from './TableView.module.css';
@@ -17,7 +16,7 @@ const DataGrid = lazy(() => import('./DataGrid.tsx'));
 const HEADER_PX = 48;
 const ROW_PX = 40;
 
-// Enough for a team or a branch list to read in the conversation without a scrollbar inside it.
+// Enough for a homeroom or a class list to read in the conversation without a scrollbar inside it.
 const MAX_AUTO_HEIGHT_ROWS = 25;
 // A list longer than this gets a search box, so a person can find one row without scrolling.
 const SEARCH_FROM_ROWS = 12;
@@ -104,7 +103,6 @@ export default function TableView({ block }: { block: TableBlock }) {
     () => (rowActions?.length && host.onNavigate ? { links: rowActions.map((a) => a?.link), actions: rowActions.map((a) => a?.actions), onNavigate: host.onNavigate } : undefined),
     [rowActions, host.onNavigate],
   );
-  const [exporting, setExporting] = useState(false);
   const phone = usePhone();
   const autoHeight = rows.length <= MAX_AUTO_HEIGHT_ROWS;
   const visible = columns.filter((c) => !c.hidden);
@@ -124,29 +122,9 @@ export default function TableView({ block }: { block: TableBlock }) {
           ))}
         </div>
       )}
-      {(rows.length > SEARCH_FROM_ROWS || (host.onExportTable && rows.length > 0)) && (
+      {rows.length > SEARCH_FROM_ROWS && (
         <div className={styles.tools}>
-          {rows.length > SEARCH_FROM_ROWS && (
-            <TextInput label={`Search ${name}`} hideLabel type="search" placeholder={`Search ${name}`} value={query} onChange={(e) => setQuery(e.target.value)} className={styles.search} />
-          )}
-          {/* Any table DI shows can leave as a file: the host writes it and logs the export. */}
-          {host.onExportTable && rows.length > 0 && (
-            <Menu
-              trigger={
-                <Button size="sm" variant="ghost" icon={<Download size={14} aria-hidden />} busy={exporting} aria-label={`Export ${name}`}>
-                  Export
-                </Button>
-              }
-              items={(['xlsx', 'csv'] as const).map((f) => ({
-                id: f,
-                label: f === 'xlsx' ? 'Excel (.xlsx)' : 'CSV',
-                onSelect: () => {
-                  setExporting(true);
-                  void host.onExportTable!(block, f).finally(() => setExporting(false));
-                },
-              }))}
-            />
-          )}
+          <TextInput label={`Search ${name}`} hideLabel type="search" placeholder={`Search ${name}`} value={query} onChange={(e) => setQuery(e.target.value)} className={styles.search} />
         </div>
       )}
       {stacked ? (

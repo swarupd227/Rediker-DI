@@ -1,4 +1,4 @@
-// Grounded answer composition, from DI Next (spec 24.4 "Compose", 26.6 grounding, 26.7 numeric verification).
+// Grounded answer composition (spec 24.4 "Compose", 26.6 grounding, 26.7 numeric verification).
 // The agent never types figures. It submits a narrative with {{placeholders}} bound to result cells
 // and derived operations; code computes and formats every number, builds every chart and table
 // from the full server-side results, and strips any sentence with a number it cannot verify.
@@ -49,7 +49,7 @@ export type SubmitAnswer = z.infer<typeof SubmitAnswer>;
 // ---- formatting (AI-GRD-062: by code, in the tenant's locale) ---------------------------------
 
 const LOCALE = 'en-US';
-export function formatMetric(value: number | null, format: MetricFormat | 'currency' | 'percent_2' | 'rate' | 'percent_point' | 'bp' | 'pct', compactCurrency = true): string {
+export function formatMetric(value: number | null, format: MetricFormat | 'currency' | 'percent_2' | 'rate' | 'percent_point' | 'pct', compactCurrency = true): string {
   if (value === null || !Number.isFinite(value)) return 'n/a';
   switch (format) {
     case 'currency': {
@@ -70,8 +70,6 @@ export function formatMetric(value: number | null, format: MetricFormat | 'curre
       return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(value);
     case 'days':
       return `${new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 }).format(value)} ${Math.abs(value) === 1 ? 'day' : 'days'}`;
-    case 'bp':
-      return `${new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 }).format(value)} bp`;
     case 'percent_point':
       return `${new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 }).format(value)} pts`;
   }
@@ -209,18 +207,16 @@ export function verifyNarrative(template: string, resolved: Map<string, Resolved
     .replace(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g, (_, id: string) => resolved.get(id)!.text)
     // A change placeholder carries its own direction word ("rose $938K"), so a narrative that also wrote
     // the word, or repeated the placeholder after "by", would read "rose rose" or "rose $938K by rose $938K".
-    .replace(/(\b[a-z]+ (?:by )?[-$\d][\d.,]*(?:[KMB%]| ?bp)?) by \1/gi, '$1')
+    .replace(/(\b[a-z]+ (?:by )?[-$\d][\d.,]*[KMB%]?) by \1/gi, '$1')
     // "fell least $89.8K by $89.8K": the same figure twice with a word between.
     .replace(/(\$[\d.,]+[KMB]?|[\d.,]+%) by \1(?![\d.])/g, 'by $1')
     .replace(/\b(rose|fell|grew|increased|decreased|declined|dropped|slipped|eased|improved|worsened|up|down)\s+(?:by\s+)?\1\b/gi, '$1')
     // A change figure after "of", "to" or "from" is an amount, not a movement: "a total change of rose $19.8M".
     .replace(/\b(of|to|from|at|with|than) (?:rose|fell|grew|up|down) (?=[-$\d])/gi, '$1 ')
-    // and before a verb it is the subject: "Northgate rose $3.5M were close behind" reads "Northgate ($3.5M)".
+    // and before a verb it is the subject: "Attendance rose 3.5% were close behind" reads "Attendance (3.5%)".
     .replace(/((?:[A-Z][a-z]+ (?:rose|fell|grew) [-$\d][\d.,]*[KMB%]?(?:, | and ))*[A-Z][a-z]+ (?:rose|fell|grew) [-$\d][\d.,]*[KMB%]?)(?= (?:were|was|added|came|led|trailed|followed)\b)/g, (list: string) => list.replace(/([A-Z][a-z]+) (?:rose|fell|grew) ([-$\d][\d.,]*[KMB%]?)/g, '$1 ($2)'))
     // "fell least {{x}} by {{x}}" ends as "fell least fell $89.8K": the second word goes.
     .replace(/\b(rose|fell|grew)( most| least) \1 /g, '$1$2, by ')
-    // A rate's change already says "bp": "rose 34 bp percentage points" keeps "34 bp".
-    .replace(/(\d bp)\s+(?:basis |percentage )?(?:points?|pts?|bps?)\b/gi, '$1')
     .trim();
   return { text, removed, unresolved };
 }
@@ -264,7 +260,7 @@ function provenance(results: SemanticResult[], agent: string, runId: string, def
 
 /** The warehouse records build times in UTC (MySQL's NOW() in the container). */
 export const TENANT_UTC_OFFSET = '+00:00';
-const freshness = (r: SemanticResult): Block['freshness'] => ({ kind: 'nightly_build', asOf: `${r.build.completedAt}${TENANT_UTC_OFFSET}`, buildId: r.build.buildId });
+const freshness = (r: SemanticResult): Block['freshness'] => ({ kind: 'snapshot', asOf: `${r.build.completedAt}${TENANT_UTC_OFFSET}`, buildId: r.build.buildId });
 
 const unitOf = (f: MetricFormat) => (f === 'count' ? 'count' : f === 'percent_1' ? 'percent' : 'number');
 
@@ -302,7 +298,7 @@ export function buildBlock(spec: BlockSpec, results: Map<string, SemanticResult>
       provenance: { agent, runId, operations: ['semantic.metric.get'], sources: [{ kind: 'metric', label: d.label, ref: `metric:${d.name}` }] },
       freshness: { kind: 'static' },
       actions: [{ id: 'trace', kind: 'ask_followup', label: 'Where does this come from?', params: { question: `Where does ${d.label} come from?` } }],
-      data: { term: d.label, metricRef: d.name, definition: d.caveat ? `${d.description} ${d.caveat}` : d.description, formula: d.formula, regulatoryBasis: d.basis, owner: d.owner, version: d.version, dimensions: d.dimensionsAllowed, trendable: d.dimensionsAllowed.includes('School year') },
+      data: { term: d.label, metricRef: d.name, definition: d.caveat ? `${d.description} ${d.caveat}` : d.description, formula: d.formula, basis: d.basis, owner: d.owner, version: d.version, dimensions: d.dimensionsAllowed, trendable: d.dimensionsAllowed.includes('School year') },
     };
     return block;
   }

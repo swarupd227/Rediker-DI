@@ -142,11 +142,6 @@
   color: var(--color-text-secondary);
 }
 
-.approvals {
-  background: var(--color-status-warning-subtle);
-  color: var(--color-status-warning-text);
-}
-
 .system {
   background: var(--color-status-info-subtle);
   color: var(--color-status-info-text);

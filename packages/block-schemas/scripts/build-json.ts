@@ -13,8 +13,8 @@ mkdirSync(out, { recursive: true });
 for (const [type, schema] of Object.entries(blockSchemasByType)) {
   const major = BLOCK_SUPPORT[type as keyof typeof BLOCK_SUPPORT].split('.')[0];
   const json = {
-    $id: `https://schemas.dinext.kinective.internal/block/${type}/${major}`,
-    title: `DI Next ${type} block v${major}`,
+    $id: `https://schemas.rediker-di.internal/block/${type}/${major}`,
+    title: `Rediker DI ${type} block v${major}`,
     ...z.toJSONSchema(schema, { target: 'draft-2020-12', io: 'input' }),
   };
   writeFileSync(join(out, `${type}.schema.json`), `${JSON.stringify(json, null, 2)}\n`);

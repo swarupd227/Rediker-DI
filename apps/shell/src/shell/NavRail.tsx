@@ -1,12 +1,12 @@
 // The sidebar (spec 6.2, FE-EXP-003): new task, search, the user's tasks with their live state, and
-// only the apps the user's class permits and the tenant has licensed. Collapses to icons with
+// only the apps the user's role permits. Collapses to icons with
 // tooltips; on tablets and phones it is a menu drawer.
 import { Fragment } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, NavLink, useMatch } from 'react-router';
 import { useStore } from 'zustand';
 import clsx from 'clsx';
-import { CircleCheck, Hand, Loader2, PanelLeftClose, PanelLeftOpen, Plus, Search } from 'lucide-react';
+import { CircleCheck, Loader2, PanelLeftClose, PanelLeftOpen, Plus, Search } from 'lucide-react';
 import { IconButton, Tooltip } from '@rdi/ui';
 import type { AppId, ThreadSummary } from '@rdi/block-schemas';
 import type { ThreadState } from '@rdi/stream-client';
@@ -20,21 +20,20 @@ import { useUi } from './uiStore.ts';
 import { useBreakpoint } from './useBreakpoint.ts';
 import styles from './NavRail.module.css';
 
-/** Apps sit in the groups bank staff know from DI: the workspace, the modules, then administration. */
+/** Apps sit in three groups: the workspace, the modules, then administration. */
 const GROUPS: { id: 'core' | 'modules' | 'admin'; label?: string }[] = [{ id: 'core' }, { id: 'modules', label: 'Modules' }, { id: 'admin', label: 'Administration' }];
 const RECENT_TASKS = 5;
 
-type TaskState = 'needs_you' | 'running' | 'done' | 'idle';
+type TaskState = 'running' | 'done' | 'idle';
 
 function taskState(t: ThreadState | undefined): TaskState {
   if (!t) return 'idle';
-  if (t.pendingApprovals.length) return 'needs_you';
   const last = t.turns.findLast((x) => x.kind === 'agent');
   if (last?.kind === 'agent' && last.state === 'running') return 'running';
   return last ? 'done' : 'idle';
 }
 
-const stateLabel: Record<TaskState, string> = { needs_you: 'needs you', running: 'working', done: 'done', idle: '' };
+const stateLabel: Record<TaskState, string> = { running: 'working', done: 'done', idle: '' };
 
 function TaskRow({ thread, live }: { thread: ThreadSummary; live: ThreadState | undefined }) {
   const state = taskState(live);
@@ -42,7 +41,7 @@ function TaskRow({ thread, live }: { thread: ThreadSummary; live: ThreadState | 
     <li>
       <NavLink to={`/c/${thread.threadId}`} className={styles.task}>
         <span className={clsx(styles.taskIcon, styles[state])} aria-hidden>
-          {state === 'needs_you' ? <Hand size={14} /> : state === 'running' ? <Loader2 size={14} className={styles.spin} /> : state === 'done' ? <CircleCheck size={14} /> : <span className={styles.dot} />}
+          {state === 'running' ? <Loader2 size={14} className={styles.spin} /> : state === 'done' ? <CircleCheck size={14} /> : <span className={styles.dot} />}
         </span>
         <span className={styles.taskTitle}>{thread.title}</span>
         {stateLabel[state] && <span className="dn-visually-hidden">, {stateLabel[state]}</span>}
@@ -63,14 +62,11 @@ export function NavRail() {
   const inTask = Boolean(useMatch('/c/:threadId/*')) && !newTask;
   if (drawer && !mobileNavOpen) return null;
 
-  // Banks never see credit-union-only modules, even if a licence record lists them (FE-EXP-003). The
-  // Call Report isn't one: a bank's is the FFIEC 051, a credit union's the 5300.
-  const bank = session.tenant.institutionType === 'bank';
-  const apps = session.apps.filter((a): a is AppId => a in APP_META && a !== 'conversations' && !(bank && a === 'seg'));
+  const apps = session.apps.filter((a): a is AppId => a in APP_META && a !== 'conversations');
   const grouped = GROUPS.map((g) => ({ ...g, apps: apps.filter((a) => APP_META[a]!.group === g.id) })).filter((g) => g.apps.length);
 
   const item = (a: AppId) => {
-    const meta = { ...APP_META[a]!, label: appLabel(a, bank) };
+    const meta = { ...APP_META[a]!, label: appLabel(a) };
     const link = (
       // A plain className: Tooltip's Slot would stringify NavLink's function form. NavLink sets
       // aria-current="page" on the active app, which the CSS styles.
@@ -78,7 +74,7 @@ export function NavRail() {
         to={meta.path}
         className={styles.item}
         aria-label={expanded ? undefined : meta.label}
-        // A parent path (Workflows above Referrals and the Builder) is current only on its own page.
+        // A parent path (Students above a student's page) is current only on its own page.
         end={a === 'home' || apps.some((o) => o !== a && APP_META[o]!.path.startsWith(`${meta.path}/`))}
         onClick={(e) => {
           // During a task an app opens beside it. Ctrl or Cmd-click still opens it on its own.
@@ -147,12 +143,6 @@ export function NavRail() {
               <section className={styles.group} aria-label={g.label ?? 'Workspace'}>
                 {g.label && expanded && <h2 className={styles.groupTitle}>{g.label}</h2>}
                 <ul className={styles.list}>{g.apps.map(item)}</ul>
-                {/* Every table, form and report in one place, for people who like to browse. */}
-                {g.id === 'modules' && expanded && (
-                  <Link to="/dashboards" className={styles.allTasks}>
-                    Browse everything
-                  </Link>
-                )}
               </section>
               {/* Recent tasks sit right under the workspace, so work in progress stays in view. */}
               {gi === 0 && expanded && (

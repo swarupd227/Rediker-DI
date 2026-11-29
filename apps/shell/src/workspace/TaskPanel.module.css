@@ -13,16 +13,6 @@
   font-weight: var(--weight-medium);
 }
 
-.waiting {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-status-warning-subtle);
-  color: var(--color-status-warning-text);
-}
-
 .empty {
   color: var(--color-text-muted);
 }

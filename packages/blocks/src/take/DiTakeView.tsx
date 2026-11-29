@@ -1,6 +1,6 @@
 // DI's view of a page or record, first, in a sentence, with the next step it would take and the other
 // steps it can take for you. The figures below it are for checking. Code on the server writes the text
-// and the actions; each one starts a task, and anything that changes data still waits for approval.
+// and the actions; each one starts a task. Nothing here changes data.
 import { ArrowRight, Sparkles } from 'lucide-react';
 import type { DiTake } from '@rdi/block-schemas';
 import { Button } from '@rdi/ui';

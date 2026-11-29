@@ -1,5 +1,5 @@
 // Conversations app (spec 6.6, FE-EXP-040): list, search, rename, archive and delete threads.
-// Deleting removes a thread from the list; the audit record of prompts and approvals is kept.
+// Deleting removes a thread from the list; the audit record of prompts and answers is kept.
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -119,10 +119,10 @@ export function ConversationsPage() {
           ))}
         </ul>
       ) : (
-        <p className={styles.empty}>{q ? 'No tasks match that search.' : view === 'archived' ? 'No archived tasks.' : 'No tasks yet. A task is anything you give DI: a question, a report to build, or a change it prepares for your approval. Start one with New task, or from the bar below.'}</p>
+        <p className={styles.empty}>{q ? 'No tasks match that search.' : view === 'archived' ? 'No archived tasks.' : 'No tasks yet. A task is anything you give DI: a question about attendance, behavior, enrollment or a student. Start one with New task, or from the bar below.'}</p>
       )}
       {/* The audit note matters once there's something to delete. */}
-      {(list.data?.length ?? 0) > 0 && <p className={styles.note}>Deleting a task removes it from this list. The audit record of what was asked, what the AI did and who approved it is kept, as your institution requires.</p>}
+      {(list.data?.length ?? 0) > 0 && <p className={styles.note}>Deleting a task removes it from this list. The audit record of what was asked and what the AI did is kept, as your school requires.</p>}
     </div>
   );
 }

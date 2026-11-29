@@ -36,8 +36,6 @@ const KNOWN = new Set<StreamEvent['type']>([
   'block.patch',
   'block.end',
   'tool.progress',
-  'approval.requested',
-  'approval.resolved',
   'run.completed',
   'run.failed',
   'run.cancelled',

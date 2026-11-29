@@ -26,12 +26,12 @@ export function DefinitionCardView({ block }: { block: DefinitionCardBlock }) {
           <dt>Formula</dt>
           <dd className={styles.formula}>{d.formula}</dd>
         </div>
-        {d.regulatoryBasis && (
+        {d.basis && (
           <div>
             <dt>
-              <Scale size={12} aria-hidden /> Regulatory basis
+              <Scale size={12} aria-hidden /> Basis
             </dt>
-            <dd>{d.regulatoryBasis}</dd>
+            <dd>{d.basis}</dd>
           </div>
         )}
         {d.dimensions.length > 0 && (

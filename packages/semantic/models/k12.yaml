@@ -29,15 +29,17 @@ sources:
     year_column: e.school_year
     purview_column: e.grade_level
     student_column: e.enrollment_id
-    lineage: [Student, Gradelevel, APYear, OfficeDailyAttendance, Attendancecode, MasterCalendar, Incidents, StudentContact, Contact]
-  # One row per attendance exception (absent, half day, tardy...). Non-member days are not attendance.
+    lineage: [Student, OfficeDailyAttendance, Incidents, StudentContact, Attendancecode, MasterCalendar, Contact, Gradelevel, APYear]
+  # One row per attendance exception (absent, half day, tardy...). Days outside membership are not attendance.
   attendance:
     table: k12f_attendance
     alias: x
     joins:
       - JOIN k12f_enrollment AS e ON e.enrollment_id = x.enrollment_id
+      - JOIN k12f_year_days AS yd ON yd.year_id = x.year_id
     filters:
       - x.category <> 'non_member'
+      - yd.attendance_recorded = 1
     year_column: e.school_year
     purview_column: e.grade_level
     student_column: e.enrollment_id
@@ -187,15 +189,15 @@ measures:
   withdrawn: { unit: count, exprs: { student_year: "SUM(e.is_active = 0 OR e.withdrawal_date IS NOT NULL)" } }
   returned_next_year: { unit: count, exprs: { student_year: "SUM(e.returns_next_year AND NOT e.is_last_year_on_record)" } }
   retention_base: { unit: count, exprs: { student_year: "SUM(NOT e.is_last_year_on_record)" } }
-  absence_days: { unit: days, exprs: { student_year: "SUM(CASE WHEN e.is_active = 1 THEN a.absence_days ELSE 0 END)", attendance: "SUM(x.absence_days)" } }
-  unexcused_absence_days: { unit: days, exprs: { student_year: "SUM(CASE WHEN e.is_active = 1 THEN a.unexcused_absence_days ELSE 0 END)", attendance: "SUM(CASE WHEN x.excused = 'Unexcused' THEN x.absence_days ELSE 0 END)" } }
-  present_days_proxy: { unit: days, exprs: { student_year: "SUM(CASE WHEN e.is_active = 1 THEN a.school_days - a.absence_days ELSE 0 END)" } }
-  possible_days: { unit: days, exprs: { student_year: "SUM(CASE WHEN e.is_active = 1 THEN a.school_days ELSE 0 END)" } }
-  tardies: { unit: count, exprs: { student_year: "SUM(CASE WHEN e.is_active = 1 THEN a.tardies ELSE 0 END)", attendance: "SUM(x.is_tardy)" } }
+  absence_days: { unit: days, exprs: { student_year: "SUM(CASE WHEN a.school_days IS NULL THEN NULL WHEN e.is_active = 1 THEN a.absence_days ELSE 0 END)", attendance: "SUM(x.absence_days)" } }
+  unexcused_absence_days: { unit: days, exprs: { student_year: "SUM(CASE WHEN a.school_days IS NULL THEN NULL WHEN e.is_active = 1 THEN a.unexcused_absence_days ELSE 0 END)", attendance: "SUM(CASE WHEN x.excused = 'Unexcused' THEN x.absence_days ELSE 0 END)" } }
+  present_days_proxy: { unit: days, exprs: { student_year: "SUM(CASE WHEN a.school_days IS NULL THEN NULL WHEN e.is_active = 1 THEN a.school_days - a.absence_days ELSE 0 END)" } }
+  possible_days: { unit: days, exprs: { student_year: "SUM(CASE WHEN a.school_days IS NULL THEN NULL WHEN e.is_active = 1 THEN a.school_days ELSE 0 END)" } }
+  tardies: { unit: count, exprs: { student_year: "SUM(CASE WHEN a.school_days IS NULL THEN NULL WHEN e.is_active = 1 THEN a.tardies ELSE 0 END)", attendance: "SUM(x.is_tardy)" } }
   attendance_records: { unit: count, exprs: { attendance: "COUNT(*)" } }
-  chronic_absent: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND a.absence_pct >= {{setting.chronic_absence_pct}})" } }
-  at_risk_absent: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND a.absence_pct >= {{setting.at_risk_absence_pct}} AND a.absence_pct < {{setting.chronic_absence_pct}})" } }
-  watch_list: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND a.absence_pct >= {{setting.at_risk_absence_pct}} AND a.absence_pct < {{setting.chronic_absence_pct}} AND b.incidents >= {{setting.repeat_incident_threshold}})" } }
+  chronic_absent: { unit: count, exprs: { student_year: "SUM(CASE WHEN a.school_days IS NULL THEN NULL WHEN e.is_active = 1 AND a.absence_pct >= {{setting.chronic_absence_pct}} THEN 1 ELSE 0 END)" } }
+  at_risk_absent: { unit: count, exprs: { student_year: "SUM(CASE WHEN a.school_days IS NULL THEN NULL WHEN e.is_active = 1 AND a.absence_pct >= {{setting.at_risk_absence_pct}} AND a.absence_pct < {{setting.chronic_absence_pct}} THEN 1 ELSE 0 END)" } }
+  watch_list: { unit: count, exprs: { student_year: "SUM(CASE WHEN a.school_days IS NULL THEN NULL WHEN e.is_active = 1 AND a.absence_pct >= {{setting.at_risk_absence_pct}} AND a.absence_pct < {{setting.chronic_absence_pct}} AND b.incidents >= {{setting.repeat_incident_threshold}} THEN 1 ELSE 0 END)" } }
   incidents: { unit: count, exprs: { student_year: "SUM(b.incidents)", incident: "COUNT(DISTINCT i.incident_id)" } }
   students_with_incident: { unit: count, exprs: { student_year: "SUM(b.incidents > 0)", incident: "COUNT(DISTINCT i.enrollment_id)" } }
   repeat_referrals: { unit: count, exprs: { student_year: "SUM(b.incidents >= {{setting.repeat_incident_threshold}})" } }
@@ -203,7 +205,7 @@ measures:
   detention_actions: { unit: count, exprs: { incident_action: "SUM(x.action_type = 'Detention')" } }
   actions_taken: { unit: count, exprs: { incident_action: "COUNT(*)" } }
   students_suspended: { unit: count, exprs: { student_year: "SUM(b.suspensions > 0)" } }
-  early_warning: { unit: count, exprs: { student_year: "SUM(e.is_active = 1 AND a.absence_pct >= {{setting.chronic_absence_pct}} AND b.incidents >= {{setting.repeat_incident_threshold}})" } }
+  early_warning: { unit: count, exprs: { student_year: "SUM(CASE WHEN a.school_days IS NULL THEN NULL WHEN e.is_active = 1 AND a.absence_pct >= {{setting.chronic_absence_pct}} AND b.incidents >= {{setting.repeat_incident_threshold}} THEN 1 ELSE 0 END)" } }
   sections_taught: { unit: count, exprs: { section: "SUM(s.enrolled > 0)" } }
   seats_filled: { unit: count, exprs: { section: "SUM(s.enrolled)" } }
   courses_offered: { unit: count, exprs: { section: "COUNT(DISTINCT CASE WHEN s.enrolled > 0 THEN s.course END)" } }
@@ -268,7 +270,7 @@ metrics:
     numerator: present_days_proxy
     denominator: possible_days
     format: percent_1
-    description: Share of possible school days students attended. Half-day absences count as half a day; tardies count as present.
+    description: Share of possible school days students attended. Half-day absences count as half a day; tardies count as present. Years in which attendance was not taken show no rate.
     basis: Average daily attendance divided by average daily membership, from exception-based daily attendance.
     synonyms: [attendance rate, attendance, ADA, average daily attendance, attendance percentage, present]
     owner: Attendance Office
@@ -290,7 +292,7 @@ metrics:
     type: simple
     measure: absence_days
     format: days
-    description: Total days of absence (full days plus half days counted as half), excluding non-member days.
+    description: Total days of absence (full days plus half days counted as half), excluding days the student was not enrolled (AdminPlus code N).
     synonyms: [days absent, absences, absence days, missed days, days missed]
     owner: Attendance Office
     dimensions_allowed: [school_year, grade_level, gender, homeroom, month, attendance_code, attendance_type, excused]
@@ -320,7 +322,7 @@ metrics:
     type: simple
     measure: attendance_records
     format: count
-    description: Daily attendance exceptions recorded (absences, half days, tardies, dismissals, activities), excluding non-member days.
+    description: Daily attendance exceptions recorded (absences, half days, tardies, dismissals, activities), excluding days the student was not enrolled (AdminPlus code N).
     synonyms: [attendance records, attendance entries, attendance codes, attendance exceptions]
     owner: Attendance Office
     dimensions_allowed: [school_year, grade_level, gender, homeroom, month, attendance_code, attendance_type, excused]
