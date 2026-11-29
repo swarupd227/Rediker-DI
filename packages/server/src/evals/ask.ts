@@ -7,20 +7,36 @@ const base = args.find((a) => a.startsWith('--base='))?.slice(7) ?? 'http://loca
 const persona = args.find((a) => a.startsWith('--persona='))?.slice(10) ?? 'principal';
 const question = args.filter((a) => !a.startsWith('--')).join(' ') || 'How many students are enrolled by grade?';
 
-const res = await fetch(`${base}/v1/session?persona=${persona}`);
-const cookie = res.headers.get('set-cookie')?.split(';')[0] ?? '';
+// A deployed demo sits behind an access code: RDI_ACCESS_CODE in the environment (never on the command line).
+let gateCookie = '';
+if (process.env.RDI_ACCESS_CODE) {
+  const g = await fetch(`${base}/demo-access`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code: process.env.RDI_ACCESS_CODE }) });
+  gateCookie = g.headers.get('set-cookie')?.split(';')[0] ?? '';
+  if (!gateCookie) throw new Error(`The access code was refused (${g.status})`);
+}
+const res = await fetch(`${base}/v1/session?persona=${persona}`, { headers: { cookie: gateCookie } });
+const cookie = [gateCookie, res.headers.get('set-cookie')?.split(';')[0] ?? ''].filter(Boolean).join('; ');
 const headers = { 'content-type': 'application/json', cookie };
 const thread = (await (await fetch(`${base}/v1/threads`, { method: 'POST', headers, body: '{}' })).json()) as { threadId: string };
 const { ticket } = (await (await fetch(`${base}/v1/stream/ticket`, { method: 'POST', headers })).json()) as { ticket: string };
-const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/v1/stream?ticket=${ticket}`);
+const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/v1/stream?ticket=${ticket}`, { headers: { cookie } });
 const texts = new Map<string, string>();
 const started = Date.now();
+const t0 = Date.now();
+let sentAt = 0;
+let firstEventAt = 0;
 ws.on('open', () => {
+  console.log(`  (socket open in ${Date.now() - t0} ms)`);
+  sentAt = Date.now();
   ws.send(JSON.stringify({ type: 'hello', clientVersion: 'probe', locale: 'en-US', blockSupport: {}, resume: [{ threadId: thread.threadId, lastSeq: 0 }] }));
   void fetch(`${base}/v1/threads/${thread.threadId}/messages`, { method: 'POST', headers, body: JSON.stringify({ clientMessageId: 'probe1', input: { kind: 'text', text: question }, inputChannel: 'text', context: [] }) });
 });
 ws.on('message', (raw) => {
   const e = JSON.parse(String(raw)) as { type: string; [k: string]: unknown };
+  if (!firstEventAt && e.type !== 'welcome') {
+    firstEventAt = Date.now();
+    console.log(`  (first event ${firstEventAt - sentAt} ms after sending)`);
+  }
   if (e.type === 'routing') console.log(`→ ${e.agent as string}`);
   if (e.type === 'tool.progress') {
     const s = e.step as { label?: string; state: string; resultSummary?: string };
