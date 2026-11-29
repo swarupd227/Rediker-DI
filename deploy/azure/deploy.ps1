@@ -1,0 +1,166 @@
+# Deploys Rediker DI to Azure from the development laptop with the core Azure CLI only (az + az rest),
+# for networks where the containerapp CLI extension can't be installed. Same resources as README.md.
+# Names and secrets come from deploy/out/rediker.env (gitignored; see README step 1 for its keys).
+#
+#   pwsh deploy/azure/deploy.ps1 -Step env     # Log Analytics + Container Apps environment
+#   pwsh deploy/azure/deploy.ps1 -Step seed    # create/update and run the seed job (loads the snapshot)
+#   pwsh deploy/azure/deploy.ps1 -Step app     # create/update the app, print its URL
+#   pwsh deploy/azure/deploy.ps1 -Step status  # what is deployed
+#
+# Request bodies carry secrets, so they are written to a temp file, sent, and deleted at once.
+#   pwsh deploy/azure/deploy.ps1 -Step logs -Name rediker-di-seed   # console log of the job or app (lags a few minutes)
+param([Parameter(Mandatory)][ValidateSet('env', 'seed', 'app', 'status', 'logs')][string]$Step, [string]$Name)
+$ErrorActionPreference = 'Stop'
+$root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
+$E = @{}
+Get-Content (Join-Path $root 'deploy\out\rediker.env') | Where-Object { $_ -match '=' } | ForEach-Object { $k, $v = $_ -split '=', 2; $E[$k] = $v }
+$sub = $E.SUB
+$subId = az account show --subscription $sub --query id -o tsv
+$base = "https://management.azure.com/subscriptions/$subId/resourceGroups/$($E.RG)/providers"
+$api = 'api-version=2024-03-01'
+$dbHost = "$($E.MYSQL).mysql.database.azure.com"
+
+function Invoke-Arm([string]$method, [string]$url, $body) {
+  $args = @('rest', '--method', $method, '--url', $url, '--subscription', $sub)
+  $tmp = $null
+  if ($null -ne $body) {
+    $tmp = New-TemporaryFile
+    $body | ConvertTo-Json -Depth 20 | Set-Content $tmp -Encoding utf8NoBOM
+    $args += @('--body', "@$tmp", '--headers', 'Content-Type=application/json')
+  }
+  try {
+    $out = az @args
+    if ($LASTEXITCODE -ne 0) { throw "az rest $method $url failed" }
+    if ($out) { return ($out | Out-String | ConvertFrom-Json) }
+  } finally { if ($tmp) { Remove-Item $tmp -Force } }
+}
+
+function Wait-Provisioned([string]$url, [string]$what) {
+  for ($i = 0; $i -lt 120; $i++) {
+    $state = (Invoke-Arm GET "$url`?$api").properties.provisioningState
+    if ($state -in 'Succeeded', 'Failed', 'Canceled') { Write-Host "$what`: $state"; if ($state -ne 'Succeeded') { throw "$what $state" }; return }
+    Start-Sleep 10
+  }
+  throw "$what did not finish provisioning"
+}
+
+$envUrl = "$base/Microsoft.App/managedEnvironments/$($E.ENVIRONMENT)"
+$acrServer = "$($E.ACR).azurecr.io"
+function Get-AcrPassword { az acr credential show --name $E.ACR --subscription $sub --query 'passwords[0].value' -o tsv }
+
+switch ($Step) {
+  'env' {
+    $law = "law-rediker-di"
+    az monitor log-analytics workspace create --resource-group $E.RG --workspace-name $law --location $E.LOCATION --subscription $sub --only-show-errors --output none
+    $customerId = az monitor log-analytics workspace show --resource-group $E.RG --workspace-name $law --subscription $sub --query customerId -o tsv
+    $sharedKey = az monitor log-analytics workspace get-shared-keys --resource-group $E.RG --workspace-name $law --subscription $sub --query primarySharedKey -o tsv
+    Invoke-Arm PUT "$envUrl`?$api" @{ location = $E.LOCATION; properties = @{ appLogsConfiguration = @{ destination = 'log-analytics'; logAnalyticsConfiguration = @{ customerId = $customerId; sharedKey = $sharedKey } } } } | Out-Null
+    Wait-Provisioned $envUrl 'Container Apps environment'
+  }
+  'seed' {
+    $jobUrl = "$base/Microsoft.App/jobs/$($E.JOB)"
+    $body = @{
+      location   = $E.LOCATION
+      properties = @{
+        environmentId = "/subscriptions/$subId/resourceGroups/$($E.RG)/providers/Microsoft.App/managedEnvironments/$($E.ENVIRONMENT)"
+        configuration = @{
+          triggerType          = 'Manual'
+          replicaTimeout       = 1800
+          replicaRetryLimit    = 0
+          manualTriggerConfig  = @{ parallelism = 1; replicaCompletionCount = 1 }
+          secrets              = @(
+            @{ name = 'acr-password'; value = (Get-AcrPassword) },
+            @{ name = 'root-url'; value = "mysql://$($E.DB_ADMIN_USER):$($E.DB_ADMIN_PASSWORD)@$dbHost`:3306" },
+            @{ name = 'reader-password'; value = $E.DB_READER_PASSWORD },
+            @{ name = 'app-password'; value = $E.DB_APP_PASSWORD }
+          )
+          registries           = @(@{ server = $acrServer; username = $E.ACR; passwordSecretRef = 'acr-password' })
+        }
+        template      = @{
+          containers = @(@{
+              name      = 'seed'
+              image     = "$acrServer/rediker-di-seed:$($E.TAG)"
+              command   = @('npx', 'tsx', 'packages/warehouse/src/load.ts')
+              env       = @(
+                @{ name = 'DI_DB_ROOT_URL'; secretRef = 'root-url' },
+                @{ name = 'DI_DB_READER_PASSWORD'; secretRef = 'reader-password' },
+                @{ name = 'DI_DB_APP_PASSWORD'; secretRef = 'app-password' },
+                @{ name = 'DI_DB_SSL'; value = '1' }
+              )
+              resources = @{ cpu = 1; memory = '2Gi' }
+            })
+        }
+      }
+    }
+    Invoke-Arm PUT "$jobUrl`?$api" $body | Out-Null
+    Wait-Provisioned $jobUrl 'Seed job'
+    $run = Invoke-Arm POST "$jobUrl/start?$api" @{}
+    $exec = $run.name
+    Write-Host "Seed execution $exec started; loading takes about 5 minutes."
+    for ($i = 0; $i -lt 120; $i++) {
+      Start-Sleep 15
+      $s = (Invoke-Arm GET "$jobUrl/executions/$exec`?$api").properties.status
+      Write-Host "  $s"
+      if ($s -in 'Succeeded', 'Failed', 'Stopped', 'Degraded') { break }
+    }
+    if ($s -ne 'Succeeded') { throw "Seed ended $s; see the job's console log in Log Analytics (ContainerAppConsoleLogs_CL)." }
+    Write-Host 'Seed succeeded.'
+  }
+  'app' {
+    $appUrl = "$base/Microsoft.App/containerApps/$($E.APP)"
+    $body = @{
+      location   = $E.LOCATION
+      properties = @{
+        managedEnvironmentId = "/subscriptions/$subId/resourceGroups/$($E.RG)/providers/Microsoft.App/managedEnvironments/$($E.ENVIRONMENT)"
+        configuration        = @{
+          ingress    = @{ external = $true; targetPort = 8788; transport = 'auto' }
+          secrets    = @(
+            @{ name = 'acr-password'; value = (Get-AcrPassword) },
+            @{ name = 'reader-password'; value = $E.DB_READER_PASSWORD },
+            @{ name = 'app-password'; value = $E.DB_APP_PASSWORD },
+            @{ name = 'secret-key'; value = $E.SECRET_KEY },
+            @{ name = 'access-code'; value = $E.ACCESS_CODE }
+          )
+          registries = @(@{ server = $acrServer; username = $E.ACR; passwordSecretRef = 'acr-password' })
+        }
+        template             = @{
+          containers = @(@{
+              name      = 'app'
+              image     = "$acrServer/rediker-di:$($E.TAG)"
+              env       = @(
+                @{ name = 'DI_DB_HOST_URL'; value = "mysql://$dbHost`:3306" },
+                @{ name = 'DI_DB_SSL'; value = '1' },
+                @{ name = 'DI_DB_READER_PASSWORD'; secretRef = 'reader-password' },
+                @{ name = 'DI_DB_APP_PASSWORD'; secretRef = 'app-password' },
+                @{ name = 'DI_SECRET_KEY'; secretRef = 'secret-key' },
+                @{ name = 'DI_DEMO_ACCESS_CODE'; secretRef = 'access-code' }
+              )
+              resources = @{ cpu = 1; memory = '2Gi' }
+              probes    = @(@{ type = 'Startup'; httpGet = @{ path = '/healthz'; port = 8788 }; initialDelaySeconds = 3; periodSeconds = 5; failureThreshold = 36 })
+            })
+          scale      = @{ minReplicas = 1; maxReplicas = 1 }
+        }
+      }
+    }
+    Invoke-Arm PUT "$appUrl`?$api" $body | Out-Null
+    Wait-Provisioned $appUrl 'App'
+    $fqdn = (Invoke-Arm GET "$appUrl`?$api").properties.configuration.ingress.fqdn
+    Write-Host "Rediker DI: https://$fqdn"
+  }
+  'logs' {
+    $target = if ($Name) { $Name } else { $E.APP }
+    $ws = az monitor log-analytics workspace show --resource-group $E.RG --workspace-name law-rediker-di --subscription $sub --query customerId -o tsv
+    $tmp = New-TemporaryFile
+    @{ query = "union ContainerAppConsoleLogs_CL, ContainerAppSystemLogs_CL | where ContainerJobName_s == '$target' or ContainerAppName_s == '$target' or JobName_s == '$target' | where TimeGenerated > ago(2h) | project TimeGenerated, Log_s, Reason_s | order by TimeGenerated asc" } | ConvertTo-Json | Set-Content $tmp -Encoding utf8NoBOM
+    try {
+      $r = az rest --method post --url "https://api.loganalytics.io/v1/workspaces/$ws/query" --resource https://api.loganalytics.io --body "@$tmp" --headers Content-Type=application/json | Out-String | ConvertFrom-Json
+    } finally { Remove-Item $tmp -Force }
+    foreach ($row in $r.tables[0].rows) { Write-Host ('{0}  {1} {2}' -f ([string]$row[0]).Substring(11, 8), $row[2], $row[1]) }
+  }
+  'status' {
+    foreach ($kind in 'managedEnvironments', 'jobs', 'containerApps') {
+      $list = Invoke-Arm GET "$base/Microsoft.App/$kind`?$api"
+      foreach ($r in $list.value) { Write-Host ("{0,-20} {1,-22} {2}" -f $kind, $r.name, $r.properties.provisioningState) }
+    }
+  }
+}

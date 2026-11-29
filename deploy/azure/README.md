@@ -1,6 +1,12 @@
 # Deploy Rediker DI to Azure (demo)
 
-Everything runs in **Azure Cloud Shell (Bash)** in the **Microsoft Azure Sponsorship** subscription. `az` doesn't run from the development laptop: the organisation's Conditional Access blocks its sign-in. Every block below starts from a fresh Cloud Shell: it sets the subscription and reads the names saved in step 1 from `~/rediker.env`. If that file is gone (Cloud Shell without storage loses it), see [Recovering `~/rediker.env`](#recovering-redikerenv).
+Everything goes into the **Microsoft Azure Sponsorship** subscription. There are two ways to run it:
+
+- **From the laptop, with the Azure CLI signed in (`az login`).** `deploy/azure/deploy.ps1` uses only the core CLI and `az rest`. This matters on networks where the `containerapp` extension can't be installed, as on the development laptop. Names and secrets are kept in `deploy/out/rediker.env` (gitignored), using the same keys as step 1 below plus `SUB=Microsoft Azure Sponsorship`.
+  1. Create the resource group, registry and MySQL server with the `az group`, `az acr` and `az mysql` commands from steps 2–3.
+  2. Build both images with `az acr build` from the extracted bundle.
+  3. Run `pwsh deploy/azure/deploy.ps1 -Step env`, then `-Step seed`, then `-Step app`. `-Step status` shows what is deployed.
+- **From Azure Cloud Shell (Bash)**, with the blocks below. Every block starts from a fresh Cloud Shell: it sets the subscription and reads the names saved in step 1 from `~/rediker.env`. If that file is gone (Cloud Shell without storage loses it), see [Recovering `~/rediker.env`](#recovering-redikerenv).
 
 What gets created, all in **East US 2**, in one resource group:
 

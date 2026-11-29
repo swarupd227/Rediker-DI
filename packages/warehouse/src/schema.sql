@@ -1,6 +1,7 @@
 -- Rediker DI warehouse (MySQL 8.4). k12_* tables are loaded from the snapshot as extracted;
 -- k12f_* tables are facts and rollups computed here, so every metric reads one governed shape.
--- Every statement ends with ";;" at the end of a line.
+-- Every statement ends with ";;" at the end of a line. Fact tables declare their primary key in the
+-- CREATE ... AS SELECT itself: Azure Database for MySQL adds a hidden one to any table created without.
 
 CREATE TABLE meta_build (
   build_id VARCHAR(40) PRIMARY KEY,
@@ -70,7 +71,7 @@ LEFT JOIN (
 GROUP BY y.year_id;;
 
 -- One row per student per year, with everything Student 360 and the enrolment metrics need.
-CREATE TABLE k12f_enrollment AS
+CREATE TABLE k12f_enrollment (PRIMARY KEY (enrollment_id)) AS
 SELECT e.enrollment_id, e.student_key, e.year_id, y.name AS school_year, y.sort_order AS year_sort, y.is_active AS is_current_year,
        e.grade_level_id, COALESCE(g.name, 'Unknown') AS grade_level, COALESCE(g.sort_order, 99) AS grade_sort,
        e.first_name, e.last_name, CONCAT_WS(' ', e.first_name, e.last_name) AS student_name, e.gender,
@@ -85,7 +86,7 @@ SELECT e.enrollment_id, e.student_key, e.year_id, y.name AS school_year, y.sort_
 FROM k12_enrollment e
 JOIN k12_year y ON y.year_id = e.year_id
 LEFT JOIN k12_grade_level g ON g.grade_level_id = e.grade_level_id;;
-ALTER TABLE k12f_enrollment ADD PRIMARY KEY (enrollment_id), ADD KEY (student_key), ADD KEY (year_id);;
+ALTER TABLE k12f_enrollment ADD KEY (student_key), ADD KEY (year_id);;
 
 -- Daily attendance with its code's meaning. Rows for days outside membership are kept but never count as absence.
 CREATE TABLE k12f_attendance AS
@@ -98,7 +99,7 @@ ALTER TABLE k12f_attendance ADD KEY (enrollment_id), ADD KEY (year_id);;
 
 -- Per student-year attendance rollup. Chronic absence: absent 10% or more of the year's school days
 -- (the common US definition; the threshold is the chronic_absence_pct setting in the semantic model).
-CREATE TABLE k12f_attendance_summary AS
+CREATE TABLE k12f_attendance_summary (PRIMARY KEY (enrollment_id)) AS
 -- In a year where attendance was not recorded every figure is NULL (not measured), never 0.
 SELECT e.enrollment_id, e.year_id,
        CASE WHEN d.attendance_recorded THEN d.school_days END AS school_days,
@@ -110,17 +111,16 @@ FROM k12_enrollment e
 JOIN k12f_year_days d ON d.year_id = e.year_id
 LEFT JOIN k12f_attendance a ON a.enrollment_id = e.enrollment_id
 GROUP BY e.enrollment_id, e.year_id, d.school_days, d.attendance_recorded;;
-ALTER TABLE k12f_attendance_summary ADD PRIMARY KEY (enrollment_id);;
 
 -- Incidents with what happened and what was done, one row per incident and infraction.
-CREATE TABLE k12f_incident AS
+CREATE TABLE k12f_incident (PRIMARY KEY (row_id)) AS
 SELECT i.row_id, i.incident_id, i.year_id, i.enrollment_id, i.incident_date, DATE_FORMAT(i.incident_date, '%Y-%m') AS month_key,
        COALESCE(f.description, 'Not recorded') AS infraction,
        (SELECT COUNT(*) FROM k12_incident_action ia WHERE ia.incident_id = i.incident_id) AS actions,
        EXISTS (SELECT 1 FROM k12_incident_action ia JOIN k12_action ac ON ac.action_id = ia.action_id WHERE ia.incident_id = i.incident_id AND ac.action_type IN ('Internal suspension', 'External suspension')) AS led_to_suspension
 FROM k12_incident i
 LEFT JOIN k12_infraction f ON f.infraction_id = i.infraction_id;;
-ALTER TABLE k12f_incident ADD PRIMARY KEY (row_id), ADD KEY (incident_id), ADD KEY (enrollment_id), ADD KEY (year_id);;
+ALTER TABLE k12f_incident ADD KEY (incident_id), ADD KEY (enrollment_id), ADD KEY (year_id);;
 
 CREATE TABLE k12f_incident_action AS
 SELECT ia.incident_action_id, i.incident_id, i.year_id, i.enrollment_id, COALESCE(ac.description, 'Not recorded') AS action, COALESCE(ac.action_type, 'Other') AS action_type
@@ -130,24 +130,23 @@ LEFT JOIN k12_action ac ON ac.action_id = ia.action_id;;
 ALTER TABLE k12f_incident_action ADD KEY (incident_id), ADD KEY (enrollment_id), ADD KEY (year_id);;
 
 -- Per student-year behaviour rollup.
-CREATE TABLE k12f_behavior_summary AS
+CREATE TABLE k12f_behavior_summary (PRIMARY KEY (enrollment_id)) AS
 SELECT e.enrollment_id, e.year_id, COUNT(DISTINCT i.incident_id) AS incidents, COUNT(DISTINCT CASE WHEN i.led_to_suspension THEN i.incident_id END) AS suspensions
 FROM k12_enrollment e LEFT JOIN k12f_incident i ON i.enrollment_id = e.enrollment_id
 GROUP BY e.enrollment_id, e.year_id;;
-ALTER TABLE k12f_behavior_summary ADD PRIMARY KEY (enrollment_id);;
 
 -- Sections with course, department and teacher; class size from the roster.
-CREATE TABLE k12f_section AS
+CREATE TABLE k12f_section (PRIMARY KEY (section_id)) AS
 SELECT s.section_id, s.year_id, s.name AS section_name, COALESCE(c.name, 'Unknown') AS course, COALESCE(c.department, 'No department') AS department,
        COALESCE(CONCAT_WS(' ', st.first_name, st.last_name), 'Unassigned') AS teacher, s.staff_id, s.room, s.capacity,
        (SELECT COUNT(*) FROM k12_roster r WHERE r.section_id = s.section_id) AS enrolled
 FROM k12_section s
 LEFT JOIN k12_course c ON c.course_id = s.course_id
 LEFT JOIN k12_staff st ON st.staff_id = s.staff_id;;
-ALTER TABLE k12f_section ADD PRIMARY KEY (section_id), ADD KEY (year_id);;
+ALTER TABLE k12f_section ADD KEY (year_id);;
 
 -- Contact coverage per student-year: guardians on file, an emergency contact, a way to reach them.
-CREATE TABLE k12f_contact_summary AS
+CREATE TABLE k12f_contact_summary (PRIMARY KEY (enrollment_id)) AS
 SELECT e.enrollment_id, e.year_id,
        COUNT(sc.contact_id) AS contacts,
        COALESCE(SUM(sc.is_emergency), 0) AS emergency_contacts,
@@ -159,7 +158,6 @@ FROM k12_enrollment e
 LEFT JOIN k12_student_contact sc ON sc.enrollment_id = e.enrollment_id
 LEFT JOIN k12_contact c ON c.contact_id = sc.contact_id
 GROUP BY e.enrollment_id, e.year_id;;
-ALTER TABLE k12f_contact_summary ADD PRIMARY KEY (enrollment_id);;
 
 -- Marks with term, course and teacher. Almost empty in this demo school; kept so the gap is visible.
 CREATE TABLE k12f_mark AS
