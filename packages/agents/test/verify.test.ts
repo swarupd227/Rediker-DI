@@ -31,6 +31,16 @@ describe('governed wording is kept', () => {
   });
 });
 
+describe('wording around figures', () => {
+  const figures = new Map<string, Resolved>([['d', { id: 'd', text: '5', value: 5 }], ['a', { id: 'a', text: '1,205 days', value: 1205 }]]);
+  it('says a repeated change figure once', () => {
+    expect(verifyNarrative('This year it rose {{d}} by {{d}} compared with last year.', figures, [], governed).text).toBe('This year it rose by 5 compared with last year.');
+  });
+  it('does not repeat the unit of a days figure', () => {
+    expect(verifyNarrative('Medical absence accounts for {{a}} days.', figures, [], governed).text).toBe('Medical absence accounts for 1,205 days.');
+  });
+});
+
 describe('a typed figure is still removed', () => {
   it.each([
     'There are 2754 students enrolled.',

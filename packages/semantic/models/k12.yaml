@@ -40,6 +40,8 @@ sources:
     filters:
       - x.category <> 'non_member'
       - yd.attendance_recorded = 1
+      # Enrolled students only, as the totals count them: a breakdown must add up to its total.
+      - e.is_active = 1
     year_column: e.school_year
     purview_column: e.grade_level
     student_column: e.enrollment_id
@@ -256,7 +258,7 @@ metrics:
     numerator: returned_next_year
     denominator: retention_base
     format: percent_1
-    description: Share of the year's students who enrolled again the following school year (including graduating seniors, who cannot). The latest year has no following year yet and is left out.
+    description: Share of the year's students who enrolled again the following school year. Graduating seniors are included in the share, although a graduate would not normally enrol again. The latest year has no following year yet and is left out.
     synonyms: [retention, retention rate, re-enrolment, re-enrollment, returning next year, re-enrol]
     owner: Head of School
     dimensions_allowed: [school_year, grade_level, gender, homeroom]

@@ -271,6 +271,8 @@ export function verifyNarrative(template: string, resolved: Map<string, Resolved
     .replace(/\b(of|to|from|at|with|than) (?:rose|fell|grew|up|down) (?=[-$\d])/gi, '$1 ')
     // and before a verb it is the subject: "Attendance rose 3.5% were close behind" reads "Attendance (3.5%)".
     .replace(/((?:[A-Z][a-z]+ (?:rose|fell|grew) [-$\d][\d.,]*[KMB%]?(?:, | and ))*[A-Z][a-z]+ (?:rose|fell|grew) [-$\d][\d.,]*[KMB%]?)(?= (?:were|was|added|came|led|trailed|followed)\b)/g, (list: string) => list.replace(/([A-Z][a-z]+) (?:rose|fell|grew) ([-$\d][\d.,]*[KMB%]?)/g, '$1 ($2)'))
+    // "rose {{x}} by {{x}}" reads "rose 5 by 5": the figure is said once.
+    .replace(/\b(rose|fell|grew|increased|decreased|declined|dropped) (\d[\d,.]*%?) by \2(?![\d,.]*\d)/gi, '$1 by $2')
     // A days figure carries its unit, so "{{x}} days" would read "1,205 days days".
     .replace(/(\d days?) days?\b/gi, '$1')
     // "fell least {{x}} by {{x}}" ends as "fell least fell $89.8K": the second word goes.

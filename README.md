@@ -23,7 +23,7 @@ npm run dev          # server on :8788, shell on http://localhost:5175
 
 Copy `.env.example` to `.env` and set `DI_ANTHROPIC_API_KEY` for live Claude answers. Without it, Ask runs the **offline planner**: the catalog's best metric, the breakdown and values the question names, one governed query, a fixed sentence. Every figure still comes from the warehouse.
 
-`npm run eval` runs the golden questions in `packages/server/src/evals/sets.ts` (30 cases across five personas: answers, breakdowns, refusals, purview, freshness). `npm run eval -- --live` runs them on Claude. `npx tsx packages/server/src/evals/ask.ts --persona=dean "Top infractions"` asks one question over the same REST and WebSocket protocol the shell uses.
+`npm run eval:consistency` checks that every breakdown of a count adds up to its total. `npm run eval` runs the golden questions in `packages/server/src/evals/sets.ts` (30 cases across five personas: answers, breakdowns, refusals, purview, freshness). `npm run eval -- --live` runs them on Claude. `npx tsx packages/server/src/evals/ask.ts --persona=dean "Top infractions"` asks one question over the same REST and WebSocket protocol the shell uses.
 
 ## How a question is answered
 

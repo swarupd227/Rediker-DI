@@ -9,7 +9,8 @@
 #
 # Request bodies carry secrets, so they are written to a temp file, sent, and deleted at once.
 #   pwsh deploy/azure/deploy.ps1 -Step logs -Name rediker-di-seed   # console log of the job or app (lags a few minutes)
-param([Parameter(Mandatory)][ValidateSet('env', 'seed', 'app', 'status', 'logs')][string]$Step, [string]$Name)
+#   pwsh deploy/azure/deploy.ps1 -Step release # build the committed source and update the app (the usual update)
+param([Parameter(Mandatory)][ValidateSet('env', 'seed', 'app', 'release', 'status', 'logs')][string]$Step, [string]$Name)
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $E = @{}
@@ -146,6 +147,37 @@ switch ($Step) {
     Wait-Provisioned $appUrl 'App'
     $fqdn = (Invoke-Arm GET "$appUrl`?$api").properties.configuration.ingress.fqdn
     Write-Host "Rediker DI: https://$fqdn"
+  }
+  'release' {
+    # The committed source -> a new app image in the registry -> the running app. No data is touched.
+    Push-Location $root
+    try {
+      $tag = git rev-parse --short HEAD
+      npm run deploy:bundle | Out-Null
+      $stage = Join-Path $root "deploy\out\app-$tag"
+      New-Item -ItemType Directory -Force $stage | Out-Null
+      tar -xzf "deploy\out\rediker-di-$tag.tgz" -C $stage --exclude=./.snapshot
+      if (Test-Path (Join-Path $stage '.snapshot')) { throw 'The snapshot must not be in the app build.' }
+    } finally { Pop-Location }
+    $envFile = Join-Path $root 'deploy\out\rediker.env'
+    (Get-Content $envFile) -replace '^TAG=.*', "TAG=$tag" | Set-Content $envFile
+    $env:PYTHONIOENCODING = 'utf-8'
+    $ErrorActionPreference = 'Continue'
+    Push-Location $stage
+    try {
+      foreach ($i in 1..3) {
+        $status = (az acr build --registry $E.ACR --subscription $sub --image "rediker-di:$tag" --image rediker-di:latest --no-logs --query status -o tsv . 2>&1 | Select-String -Pattern '^Succeeded$|^Failed$' | Out-String).Trim()
+        Write-Host "build attempt $i`: $status"
+        if ($status -eq 'Succeeded') { break }
+      }
+    } finally { Pop-Location }
+    if ($status -ne 'Succeeded') { throw 'The image build failed.' }
+    foreach ($i in 1..3) {
+      pwsh -NoProfile -File $PSCommandPath -Step app
+      if ($LASTEXITCODE -eq 0) { Write-Host "released $tag"; exit 0 }
+      Write-Host "update attempt $i failed"
+    }
+    throw 'The app update failed.'
   }
   'logs' {
     $target = if ($Name) { $Name } else { $E.APP }
