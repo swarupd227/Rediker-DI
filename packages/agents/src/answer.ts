@@ -156,7 +156,9 @@ export function resolveRef(ref: z.infer<typeof Ref>, results: Map<string, Semant
       if (isPercent(fmt)) throw new AnswerError('A share of a ratio is not meaningful');
       const part = aggregate(rows, ref.metric, fmt, 'sum');
       const scope = ref.compare_to ?? (ref.where.school_year ? { school_year: ref.where.school_year } : {});
-      const whole = aggregate(select(result, scope), ref.metric, fmt, 'sum');
+      const wholeRows = select(result, scope);
+      if (rows.length >= wholeRows.length) throw new AnswerError('A share needs a "where" narrower than its whole ("compare_to"); it cannot relate two different measures. State both figures instead.');
+      const whole = aggregate(wholeRows, ref.metric, fmt, 'sum');
       if (!whole) throw new AnswerError('Cannot compute a share of zero');
       const p = (part / whole) * 100;
       return { id: ref.id, value: p, text: formatMetric(p, 'pct') };
@@ -173,18 +175,72 @@ export interface Verified {
   unresolved: string[];
 }
 
+/** Numbers the school's own definitions fix, which a narrative may write out as they are. */
+export interface Governed {
+  /** School years, as "2026-27". */
+  years: string[];
+  /** Grade level names. */
+  grades: string[];
+  /** The percentages that define a measure, such as chronic absence. */
+  percentThresholds: number[];
+  /** The counts that define a measure, such as repeat referrals. */
+  countThresholds: number[];
+  /** Caveats whose dates may be repeated. */
+  caveats: string[];
+}
+
+const MONTH = '(?:January|February|March|April|May|June|July|August|September|October|November|December)';
+
+/**
+ * The sentence without its governed wording, so only figures about the school are left to check. Each
+ * is recognised only in that wording ("grade 9", "10% or more"): a figure that merely shares the
+ * digits ("9 students", "attendance fell 10%") is still checked.
+ */
+export function stripGoverned(sentence: string, g: Governed): string {
+  let s = sentence;
+  for (const year of g.years) {
+    const m = /^(\d{2})(\d{2})-(\d{2})$/.exec(year);
+    if (m) s = s.replace(new RegExp(`(?<![\\d.,])${m[1]}${m[2]}\\s*[-–—/]\\s*(?:${m[1]})?${m[3]}(?![\\d%])`, 'g'), ' ');
+  }
+  for (const caveat of g.caveats) {
+    for (const [, day, month, yr] of caveat.matchAll(new RegExp(`\\b(\\d{1,2}) (${MONTH}) (\\d{4})\\b`, 'g'))) {
+      s = s.replace(new RegExp(`\\b(?:${day} ${month}(?: ${yr})?|${month} ${day}(?:, ${yr})?|${month} ${yr})\\b`, 'g'), ' ');
+    }
+  }
+  const grades = new Set(g.grades);
+  const ifGrades = (m: string) => ((m.match(/\d+/g) ?? []).every((n) => grades.has(n)) ? ' ' : m);
+  const end = '(?![\\d%]|[.,]\\d)';
+  s = s
+    .replace(new RegExp(`\\bgrades(?: levels)?\\s+\\d{1,2}${end}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+(?:and|or|to|through)\\s+|\\s*[-–]\\s*)\\d{1,2}${end})*`, 'gi'), ifGrades)
+    .replace(new RegExp(`\\bgrade(?: level)?[\\s-]+\\d{1,2}${end}`, 'gi'), ifGrades)
+    .replace(/\b\d{1,2}(?:st|nd|rd|th)[\s-]+grade(?:rs?)?\b/gi, ifGrades);
+  if (g.percentThresholds.length) {
+    const p = `(?<![\\d.])(?:${g.percentThresholds.join('|')})\\s?(?:%|percent\\b)`;
+    s = s
+      .replace(new RegExp(`${p}\\s*(?:to|and|[-–])\\s*(?:(?:just\\s+)?(?:under|below|less than)\\s+)?${p}`, 'gi'), ' ')
+      .replace(new RegExp(`${p}(?:\\s+of\\s+(?:the\\s+)?(?:school\\s+)?days)?\\s+(?:or more|or higher|and above|threshold|mark\\b|definition|cut-?off)`, 'gi'), ' ')
+      .replace(new RegExp(`\\b(?:under|below|at least|reach(?:es|ed|ing)?|short of)\\s+(?:the\\s+)?${p}`, 'gi'), ' ');
+  }
+  for (const n of g.countThresholds) {
+    s = s.replace(new RegExp(`(?<![\\d.,])${n}\\s*(?:\\+|or more\\b)`, 'g'), ' ').replace(new RegExp(`\\bat least ${n}(?=\\s+(?:discipline\\s+)?incidents\\b)`, 'gi'), ' ');
+  }
+  return s;
+}
+
 /**
  * Substitutes placeholders and removes any sentence that still contains a figure the results do
- * not back. Allowed bare numbers are those in result labels (years, grades, names) and the question.
+ * not back. Allowed bare numbers are those in result labels (years, grades, names), the question, and
+ * the governed wording (stripGoverned).
  */
-export function verifyNarrative(template: string, resolved: Map<string, Resolved>, allowedText: string[]): Verified {
+export function verifyNarrative(template: string, resolved: Map<string, Resolved>, allowedText: string[], governed?: Governed): Verified {
   const allowed = new Set(allowedText.flatMap((t) => t.match(/\d+(?:\.\d+)?/g) ?? []));
   const sentences = template.split(/(?<=[.!?])\s+(?=[A-Z*_])/);
   const removed: string[] = [];
   const unresolved: string[] = [];
   const kept = sentences.filter((s) => {
     const withoutPlaceholders = s.replace(/\{\{\s*[a-z][a-z0-9_]*\s*\}\}/g, '');
-    const bare = (withoutPlaceholders.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, ''));
+    const checked = governed ? stripGoverned(withoutPlaceholders, governed) : withoutPlaceholders;
+    const bare = (checked.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, ''));
     const missing = [...s.matchAll(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g)].map((m) => m[1]!).filter((id) => !resolved.has(id));
     if (missing.length) {
       unresolved.push(...missing);
@@ -215,6 +271,8 @@ export function verifyNarrative(template: string, resolved: Map<string, Resolved
     .replace(/\b(of|to|from|at|with|than) (?:rose|fell|grew|up|down) (?=[-$\d])/gi, '$1 ')
     // and before a verb it is the subject: "Attendance rose 3.5% were close behind" reads "Attendance (3.5%)".
     .replace(/((?:[A-Z][a-z]+ (?:rose|fell|grew) [-$\d][\d.,]*[KMB%]?(?:, | and ))*[A-Z][a-z]+ (?:rose|fell|grew) [-$\d][\d.,]*[KMB%]?)(?= (?:were|was|added|came|led|trailed|followed)\b)/g, (list: string) => list.replace(/([A-Z][a-z]+) (?:rose|fell|grew) ([-$\d][\d.,]*[KMB%]?)/g, '$1 ($2)'))
+    // A days figure carries its unit, so "{{x}} days" would read "1,205 days days".
+    .replace(/(\d days?) days?\b/gi, '$1')
     // "fell least {{x}} by {{x}}" ends as "fell least fell $89.8K": the second word goes.
     .replace(/\b(rose|fell|grew)( most| least) \1 /g, '$1$2, by ')
     .trim();

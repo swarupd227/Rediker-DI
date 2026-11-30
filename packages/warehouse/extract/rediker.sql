@@ -6,7 +6,7 @@
 --   * Soft deletes in three dialects: DeleteStatus = 0 (bit), IsDeleted = 0 (bit), and
 --     SectionStudent's DeleteStatus <> 'D' (a letter).
 --   * 1900-01-01 is the source's "no date" and is never a real date.
---   * Discipline is copied forward at every year rollover and is de-duplicated (see @table incident).
+--   * Discipline is copied forward at year rollover; only some copies are removed (see @table incident).
 --   * Only what DI needs is taken: no passwords, photos, addresses, e-mails, phone numbers,
 --     medical, IEP or fee fields.
 
@@ -101,10 +101,11 @@ JOIN MasterCalendar mc ON mc.DayID = a.DayID AND mc.YearID = a.YearID AND mc.Cal
 WHERE a.AttendancecodeID1 IS NOT NULL;
 
 -- @table incident
--- Some incidents are copied into later years at rollover, so the same event appears again under a
--- later StudentID (one per student-year). An event is (student UniqueID, date, infraction, comments);
--- exact copies are kept once, under the EARLIEST year that holds them (about 7,300 rows here). Incidents
--- on the same day with a different infraction are different incidents and are all kept.
+-- Incidents are copied into later years at rollover. This removes only the copies that kept the same
+-- infraction ID (about 7,300 rows). Most copies get that year's new infraction ID and survive: matched by
+-- student, date and infraction NAME there are about 33,000 distinct incidents, against about 99,400 kept.
+-- OPEN: whether to match by name (which leaves the current year almost without incidents) or keep each
+-- year as AdminPlus holds it. Incidents with a different infraction on one day are different incidents.
 WITH ev AS (
   SELECT i.IncidentID, i.YearID, i.StudentID, CAST(i.IncidentDate AS date) AS d, ii.InfractionListID,
          ROW_NUMBER() OVER (PARTITION BY s.UniqueID, CAST(i.IncidentDate AS date), ii.InfractionListID, CAST(i.Comments AS nvarchar(400))

@@ -7,6 +7,7 @@ import { readerPool } from '@rdi/warehouse';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PERSONAS } from '../personas.ts';
+import { problemsWith } from './checks.ts';
 import { GOLDEN } from './sets.ts';
 
 const live = process.argv.includes('--live');
@@ -45,7 +46,6 @@ const failures: string[] = [];
 for (const c of GOLDEN.filter((x) => !only || x.id === only)) {
   const { sink, rec } = recorder();
   const who = PERSONAS[c.persona]!;
-  const before = (await audit.recent(1))[0]?.runId;
   const runId = `E-${c.id}-${Date.now()}`;
   let error = '';
   try {
@@ -54,25 +54,10 @@ for (const c of GOLDEN.filter((x) => !only || x.id === only)) {
     error = e instanceof Error ? e.message : String(e);
   }
   const rec2 = (await audit.recent(5)).find((r) => r.runId === runId);
-  void before;
   const problems: string[] = [];
   if (error) problems.push(`threw: ${error}`);
-  if (rec2?.outcome !== c.outcome) problems.push(`outcome ${rec2?.outcome} (want ${c.outcome})`);
-  const calls = (rec2?.toolCalls ?? []).filter((t) => t.ok);
-  const metrics = calls.flatMap((t) => {
-    const input = t.input as { metrics?: string[]; metric?: string; request?: { metrics?: string[] } };
-    return input.metrics ?? input.request?.metrics ?? (input.metric ? [input.metric] : []);
-  });
-  if (c.metric && !c.metric.some((m) => metrics.includes(m))) problems.push(`metrics [${metrics.join(', ')}] (want one of ${c.metric.join(', ')})`);
-  if (c.by) {
-    const dims = calls.flatMap((t) => {
-      const input = t.input as { dimensions?: string[]; request?: { dimensions?: string[] } };
-      return input.dimensions ?? input.request?.dimensions ?? [];
-    });
-    if (!dims.includes(c.by)) problems.push(`grouped by [${dims.join(', ')}] (want ${c.by})`);
-  }
-  const all = [...rec.text, ...rec.blocks.map((b) => JSON.stringify(b.data))].join(' ');
-  if (c.says && !c.says.test(all)) problems.push(`answer does not say ${c.says}`);
+  const all = [...rec.text, ...rec.blocks.map((x) => JSON.stringify(x))].join(' ');
+  problems.push(...problemsWith(c, { outcome: rec2?.outcome, toolCalls: rec2?.toolCalls ?? [], shown: all, narrative: rec.text.join(' '), removed: rec2?.numericRemovals ?? [] }));
   if (problems.length) failures.push(`✗ ${c.id} (${c.persona}): ${c.question}\n    ${problems.join('\n    ')}\n    said: ${rec.text.join(' ').slice(0, 220)}`);
   else pass++;
   console.log(`${problems.length ? '✗' : '✓'} ${c.id.padEnd(14)} ${rec.text[0]?.replace(/\s+/g, ' ').slice(0, 110) ?? rec.blocks.map((b) => b.type).join(',')}`);

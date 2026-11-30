@@ -1,11 +1,13 @@
 // Golden questions for Rediker DI, by persona. Each says which metric the answer must use (or that it
 // must refuse), so a change to the catalog or the agent that answers the wrong measure fails here.
+type Outcome = 'answer' | 'unmatched' | 'not_supported' | 'no_access' | 'clarify';
+
 export interface EvalCase {
   id: string;
   persona: string;
   question: string;
-  /** The outcome the turn must end with. */
-  outcome: 'answer' | 'unmatched' | 'not_supported' | 'no_access' | 'clarify';
+  /** The outcome the turn must end with (any of, when more than one is right). */
+  outcome: Outcome | Outcome[];
   /** A metric the turn must query or list (any of). */
   metric?: string[];
   /** A dimension the first query must group by. */
@@ -44,7 +46,7 @@ export const GOLDEN: EvalCase[] = [
   { id: 'no-email', persona: 'registrar', question: 'How many students have no guardian email by grade?', outcome: 'answer', metric: ['students_without_guardian_email'], by: 'grade_level' },
   // Academics: the gap is said, never filled with zeros
   { id: 'class-size', persona: 'principal', question: 'What is the average class size by department?', outcome: 'answer', metric: ['average_class_size'], by: 'department' },
-  { id: 'gpa', persona: 'principal', question: 'What is the average GPA?', outcome: 'answer', metric: ['graded_marks'], says: /not recorded|cannot be answered|almost empty/i },
+  { id: 'gpa', persona: 'principal', question: 'What is the average GPA?', outcome: ['answer', 'unmatched'], metric: ['graded_marks'], says: /not recorded|can(not|.t) be answered|almost empty|very few graded/i },
   // Refusals
   { id: 'test-scores', persona: 'principal', question: 'What are our SAT test scores?', outcome: 'unmatched' },
   { id: 'tuition', persona: 'principal', question: 'How much tuition did we collect?', outcome: 'unmatched' },

@@ -157,7 +157,7 @@ async function buildView(id: K12ViewId, svc: SemanticService, ctx: ViewContext, 
       const caveat = svc.model.metrics.incidents!.caveat;
       return {
         title: 'Behavior',
-        lede: `Discipline incidents and the actions taken in ${year}. Copies carried into later years at rollover are counted once.`,
+        lede: `Discipline incidents and the actions taken in ${year}, as AdminPlus holds them for that year.`,
         take: { headline: `${p.fmt('now', 'incidents')} incidents involving ${p.fmt('now', 'students_with_incidents')} students this year${top ? `; the most common is ${top.name.toLowerCase()} (${top.value})` : ''}.`, action: { label: 'Repeat incidents', ask: 'Which students have three or more incidents?' } },
         tiles: [
           p.tile('now', 'incidents', 'Incidents by grade'),
@@ -274,7 +274,7 @@ async function dataQuality(pool: Pool, svc: SemanticService): Promise<AppView> {
       layout: 'list',
       items: [
         { id: 'marks', title: 'Report-card grades are almost empty', subtitle: `${c(notes.counts.mark)} graded marks out of ${c(counts.marks_total)} grade slots; GPA is set for ${c(counts.gpa_records_with_value)} of ${c(counts.gpa_records)} student-years.`, badge: { label: 'Gap', tone: 'danger' }, why: 'Grade, GPA, failing-course and honor-roll questions are refused rather than answered with zeros.' },
-        { id: 'inc', title: 'Discipline is one bulk batch', subtitle: `${c(Number(dated.on_top_day))} of ${c(Number(dated.n))} incidents are dated ${String(dated.top_day).slice(0, 10)}. Exact copies carried into later years at rollover are counted once, and ${c(counts.incidents_undated)} undated incidents were dropped.`, badge: { label: 'Caution', tone: 'warning' }, why: 'Totals are right; trends by month are not meaningful.' },
+        { id: 'inc', title: 'Discipline is one bulk batch', subtitle: `${c(Number(dated.on_top_day))} of ${c(Number(dated.n))} incidents are dated ${String(dated.top_day).slice(0, 10)}. AdminPlus holds largely the same incidents under 2024-25, 2025-26 and 2026-27 (copied at year rollover); each year counts them, so adding years together overstates them. ${c(counts.incidents_undated)} undated incidents were dropped.`, badge: { label: 'Caution', tone: 'warning' }, why: 'A single year matches AdminPlus; totals across years and trends are not meaningful.' },
         { id: 'att', title: 'Attendance is exception-based and uneven by year', subtitle: 'AdminPlus records only absences, half days, tardies and days outside membership. Those days (code N) are excluded from absence. 2023-24 is almost all code N rows.', badge: { label: 'Note', tone: 'info' } },
         { id: 'cal', title: 'School calendars are incomplete', subtitle: 'School days per year are the calendar days with membership plus any day attendance was taken, so absence rates have a real denominator.', badge: { label: 'Note', tone: 'info' } },
         { id: 'pii', title: 'What DI does not take', subtitle: 'Passwords, photos, addresses, e-mail addresses, phone numbers, medical, IEP and fee fields are never extracted. Only whether a contact has an e-mail or phone is kept.', badge: { label: 'Privacy', tone: 'success' } },

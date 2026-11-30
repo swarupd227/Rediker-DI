@@ -367,12 +367,12 @@ metrics:
     type: simple
     measure: incidents
     format: count
-    description: Discipline incidents recorded, each counted once (copies carried into later years are removed). An incident naming two infractions counts once in the total and once under each infraction.
+    description: Discipline incidents AdminPlus holds for the school year. An incident naming two infractions counts once in the total and once under each infraction.
     synonyms: [incidents, discipline incidents, referrals, behaviour incidents, behavior incidents, discipline, write-ups, infractions]
     owner: Dean of Students
     dimensions_allowed: [school_year, grade_level, gender, homeroom, month, infraction]
     requires_any: [incident, disciplin, referral, behavio, write, infraction, offen, fight, dress code, cheat, graffiti, swear, spit, disrupt, disrespect, tard]
-    caveat: Most incidents in this school's data share one date (13 May 2025), so trends by month are not meaningful.
+    caveat: This school's 2024-25, 2025-26 and 2026-27 hold largely the same incidents, nearly all dated 13 May 2025, so don't add those years together or read trends from them.
   students_with_incidents:
     label: Students with incidents
     type: simple
