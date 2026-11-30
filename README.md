@@ -52,14 +52,14 @@ Copy `.env.example` to `.env` and set `DI_ANTHROPIC_API_KEY` for live Claude ans
 - Soft deletes come in three forms: `DeleteStatus = 0`, `IsDeleted = 0`, and `SectionStudent.DeleteStatus <> 'D'`.
 - `1900-01-01` means "no date".
 - Attendance code `N` (a day outside membership, when the student was not enrolled) is not an absence.
-- Discipline incidents are copied into later years at rollover **under new infraction IDs** (infractions are re-created each year). The extract matches copies by ID, so it removes only some of them (open issue below). An incident can carry several infractions.
+- Discipline incidents are copied into later years at rollover. **Each year keeps its own, as AdminPlus holds it**; only an entry repeated within a year (same student, date, infraction and comment) is counted once. An incident can carry several infractions.
 
 It never extracts passwords, photos, addresses, e-mail addresses, phone numbers, medical, IEP or fee fields. It keeps only whether a contact has an e-mail or phone on file.
 
 Known gaps in the demo school's data, shown on the Data Quality page:
 
 - **Report-card grades are almost empty:** about 85 graded marks a year. Grade and GPA questions say so rather than answer zero.
-- **Discipline is one bulk-generated batch dated 13 May 2025, and 2024-25, 2025-26 and 2026-27 hold largely the same incidents.** Matched by student, date and infraction name there are about 33,000 distinct incidents, against about 99,400 loaded. Each year's figures match what AdminPlus holds for it; adding years together overstates them. Whether to count each incident once is undecided.
+- **Discipline is one bulk-generated batch dated 13 May 2025, and 2024-25, 2025-26 and 2026-27 hold largely the same incidents** (about 33,000 each). Adding those years together, or reading a trend across them, overstates them; the app says so and shows no year-on-year comparison for incidents on Home.
 - **No student reaches the 10% chronic-absence threshold in any year** (the maximum is 8.6%). The "at risk" band (5% to under 10%) and the watch list carry the signal; the thresholds are settings in the school's model file, not data edits.
 
 ## Layout

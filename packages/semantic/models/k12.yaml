@@ -369,7 +369,7 @@ metrics:
     type: simple
     measure: incidents
     format: count
-    description: Discipline incidents AdminPlus holds for the school year. An incident naming two infractions counts once in the total and once under each infraction.
+    description: Discipline incidents AdminPlus holds for the school year; an entry repeated within the year is counted once. An incident naming two infractions counts once in the total and once under each infraction.
     synonyms: [incidents, discipline incidents, referrals, behaviour incidents, behavior incidents, discipline, write-ups, infractions]
     owner: Dean of Students
     dimensions_allowed: [school_year, grade_level, gender, homeroom, month, infraction]

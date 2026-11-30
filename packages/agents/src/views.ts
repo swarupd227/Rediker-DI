@@ -167,7 +167,7 @@ async function buildView(id: K12ViewId, svc: SemanticService, ctx: ViewContext, 
           p.tile('act', 'suspensions', 'Suspensions by grade'),
           p.tile('act', 'detentions', 'Detentions by action'),
         ],
-        prompts: ['Top infractions by grade', 'How many suspensions by gender?', 'Compare incidents with last year'],
+        prompts: ['Top infractions by grade', 'How many suspensions by gender?', 'Which students have three or more incidents?'],
         blocks: [p.chart('infr', 'infraction', 'Top infractions', 'incidents'), p.chart('grade', 'grade_level', 'Incidents per 100 students by grade', 'incident_rate'), p.chart('action', 'action_type', 'Actions taken', 'actions_taken', 'donut')],
         notice: caveat,
       };
@@ -274,7 +274,7 @@ async function dataQuality(pool: Pool, svc: SemanticService): Promise<AppView> {
       layout: 'list',
       items: [
         { id: 'marks', title: 'Report-card grades are almost empty', subtitle: `${c(notes.counts.mark)} graded marks out of ${c(counts.marks_total)} grade slots; GPA is set for ${c(counts.gpa_records_with_value)} of ${c(counts.gpa_records)} student-years.`, badge: { label: 'Gap', tone: 'danger' }, why: 'Grade, GPA, failing-course and honor-roll questions are refused rather than answered with zeros.' },
-        { id: 'inc', title: 'Discipline is one bulk batch', subtitle: `${c(Number(dated.on_top_day))} of ${c(Number(dated.n))} incidents are dated ${String(dated.top_day).slice(0, 10)}. AdminPlus holds largely the same incidents under 2024-25, 2025-26 and 2026-27 (copied at year rollover); each year counts them, so adding years together overstates them. ${c(counts.incidents_undated)} undated incidents were dropped.`, badge: { label: 'Caution', tone: 'warning' }, why: 'A single year matches AdminPlus; totals across years and trends are not meaningful.' },
+        { id: 'inc', title: 'Discipline is one bulk batch', subtitle: `${c(Number(dated.on_top_day))} of ${c(Number(dated.n))} incidents are dated ${String(dated.top_day).slice(0, 10)}. Each year shows what AdminPlus holds for it. Incidents are copied at year rollover, so 2024-25, 2025-26 and 2026-27 hold largely the same ones, and adding years together overstates them. Entries repeated within a year are counted once; ${c(counts.incidents_undated)} undated incidents were dropped.`, badge: { label: 'Caution', tone: 'warning' }, why: 'A single year is usable; totals across years and trends are not meaningful.' },
         { id: 'att', title: 'Attendance is exception-based and uneven by year', subtitle: 'AdminPlus records only absences, half days, tardies and days outside membership. Those days (code N) are excluded from absence. 2023-24 is almost all code N rows.', badge: { label: 'Note', tone: 'info' } },
         { id: 'cal', title: 'School calendars are incomplete', subtitle: 'School days per year are the calendar days with membership plus any day attendance was taken, so absence rates have a real denominator.', badge: { label: 'Note', tone: 'info' } },
         { id: 'pii', title: 'What DI does not take', subtitle: 'Passwords, photos, addresses, e-mail addresses, phone numbers, medical, IEP and fee fields are never extracted. Only whether a contact has an e-mail or phone is kept.', badge: { label: 'Privacy', tone: 'success' } },
@@ -307,7 +307,7 @@ async function dataQuality(pool: Pool, svc: SemanticService): Promise<AppView> {
     tiles: [
       { label: 'Student records', value: c(notes.counts.enrollment), detail: 'one per student per year' },
       { label: 'Attendance records', value: c(notes.counts.daily_attendance) },
-      { label: 'Incidents', value: c(Number(dated.n)), detail: `${c(notes.counts.incident)} incident-infraction rows` },
+      { label: 'Incident records, all years', value: c(Number(dated.n)), detail: `${c(notes.counts.incident)} incident-infraction rows` },
       { label: 'Graded marks', value: c(notes.counts.mark), tone: 'danger' },
     ],
     prompts: ['Is the data current?'],
@@ -324,7 +324,8 @@ export async function k12Home(svc: SemanticService, ctx: ViewContext, who: { fir
   if (prev) await p.q('prev', ['enrolled_students', 'attendance_rate', 'incidents'], [], [{ dimension: 'school_year', op: 'in', values: [prev] }]);
   const kpi = (metric: string, label?: string): KpiBlock => {
     const b = buildBlock({ type: 'kpi', result: 'now', metric, where: {}, title: label ?? svc.model.metrics[metric]!.label }, p.results, new Map(), AGENT, 'home') as KpiBlock;
-    const before = prev ? p.value('prev', metric) : null;
+    // A measure with a known gap (copied incidents) gets no comparison with last year: it would mislead.
+    const before = prev && !svc.model.metrics[metric]!.caveat ? p.value('prev', metric) : null;
     const now = p.value('now', metric);
     if (before !== null && now !== null && prev) {
       const pct = svc.model.metrics[metric]!.format === 'percent_1';

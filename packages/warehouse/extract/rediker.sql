@@ -6,7 +6,7 @@
 --   * Soft deletes in three dialects: DeleteStatus = 0 (bit), IsDeleted = 0 (bit), and
 --     SectionStudent's DeleteStatus <> 'D' (a letter).
 --   * 1900-01-01 is the source's "no date" and is never a real date.
---   * Discipline is copied forward at year rollover; only some copies are removed (see @table incident).
+--   * Discipline is copied forward at year rollover; each year keeps its own (see @table incident).
 --   * Only what DI needs is taken: no passwords, photos, addresses, e-mails, phone numbers,
 --     medical, IEP or fee fields.
 
@@ -101,15 +101,15 @@ JOIN MasterCalendar mc ON mc.DayID = a.DayID AND mc.YearID = a.YearID AND mc.Cal
 WHERE a.AttendancecodeID1 IS NOT NULL;
 
 -- @table incident
--- Incidents are copied into later years at rollover. This removes only the copies that kept the same
--- infraction ID (about 7,300 rows). Most copies get that year's new infraction ID and survive: matched by
--- student, date and infraction NAME there are about 33,000 distinct incidents, against about 99,400 kept.
--- OPEN: whether to match by name (which leaves the current year almost without incidents) or keep each
--- year as AdminPlus holds it. Incidents with a different infraction on one day are different incidents.
+-- Each school year keeps its incidents as AdminPlus holds them (decided: "keep per year"). At rollover
+-- they are copied into later years, so 2024-25 to 2026-27 hold largely the same ones: the app says not
+-- to add years together. Only an entry repeated WITHIN a year (same student, date, infraction and
+-- comment; about 2,400 a year here) is counted once. Incidents with a different infraction on one day
+-- are different incidents.
 WITH ev AS (
   SELECT i.IncidentID, i.YearID, i.StudentID, CAST(i.IncidentDate AS date) AS d, ii.InfractionListID,
-         ROW_NUMBER() OVER (PARTITION BY s.UniqueID, CAST(i.IncidentDate AS date), ii.InfractionListID, CAST(i.Comments AS nvarchar(400))
-                            ORDER BY i.YearID, i.IncidentID) AS rn
+         ROW_NUMBER() OVER (PARTITION BY i.YearID, s.UniqueID, CAST(i.IncidentDate AS date), ii.InfractionListID, CAST(i.Comments AS nvarchar(400))
+                            ORDER BY i.IncidentID) AS rn
   FROM Incidents i
   JOIN Student s ON s.StudentID = i.StudentID
   LEFT JOIN IncidentInfractions ii ON ii.IncidentID = i.IncidentID AND ii.IsDeleted = 0
@@ -124,7 +124,7 @@ SELECT InfractionListID AS infraction_id, YearID AS year_id, LTRIM(RTRIM(Code)) 
 FROM InfractionList WHERE IsDeleted = 0;
 
 -- @table incident_action
--- Joined to the kept incidents in the loader, so copies' actions fall away with them.
+-- Joined to the kept incidents in the loader, so repeated entries' actions fall away with them.
 SELECT IncidentActionID AS incident_action_id, IncidentID AS incident_id, ActionListID AS action_id,
        CASE WHEN IncidentActionDate > '1901-01-01' THEN CONVERT(char(10), IncidentActionDate, 23) END AS action_date
 FROM IncidentActions WHERE IsDeleted = 0;
