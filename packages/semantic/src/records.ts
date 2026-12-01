@@ -11,7 +11,8 @@ export interface StudentRow {
   gradeLevel: string;
   homeroom: string;
   absencePct: number | null;
-  absenceDays: number;
+  /** Null in a year whose attendance wasn't taken. */
+  absenceDays: number | null;
   incidents: number;
 }
 
@@ -62,16 +63,16 @@ export async function listStudents(pool: Pool, env: CompileEnv, req: { metric: s
   const limit = Math.min(Math.max(req.limit ?? 50, 1), 200);
   const [[count]] = (await pool.query(`SELECT COUNT(*) AS n ${from}`, params)) as unknown as [[{ n: number }]];
   const [rows] = (await pool.query(
-    `SELECT e.enrollment_id, e.student_name, e.grade_level, e.homeroom, a.absence_pct, COALESCE(a.absence_days, 0) AS absence_days, COALESCE(b.incidents, 0) AS incidents ${from}
+    `SELECT e.enrollment_id, e.student_name, e.grade_level, e.homeroom, a.absence_pct, a.absence_days, COALESCE(b.incidents, 0) AS incidents ${from}
      ORDER BY COALESCE(a.absence_pct, 0) DESC, COALESCE(b.incidents, 0) DESC, e.last_name, e.first_name LIMIT ${limit}`,
     params,
-  )) as unknown as [{ enrollment_id: number; student_name: string; grade_level: string; homeroom: string; absence_pct: number | null; absence_days: number; incidents: number }[]];
+  )) as unknown as [{ enrollment_id: number; student_name: string; grade_level: string; homeroom: string; absence_pct: number | null; absence_days: number | null; incidents: number }[]];
   return {
     metric: m.name,
     label: m.label,
     year,
     total: Number(count.n),
-    students: rows.map((r) => ({ enrollmentId: r.enrollment_id, name: r.student_name, gradeLevel: r.grade_level, homeroom: r.homeroom, absencePct: r.absence_pct === null ? null : Number(r.absence_pct), absenceDays: Number(r.absence_days), incidents: Number(r.incidents) })),
+    students: rows.map((r) => ({ enrollmentId: r.enrollment_id, name: r.student_name, gradeLevel: r.grade_level, homeroom: r.homeroom, absencePct: r.absence_pct === null ? null : Number(r.absence_pct), absenceDays: r.absence_days === null ? null : Number(r.absence_days), incidents: Number(r.incidents) })),
     filtersApplied: [`School year: ${year}`, ...applied],
   };
 }

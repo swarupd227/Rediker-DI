@@ -174,7 +174,15 @@ switch ($Step) {
     if ($status -ne 'Succeeded') { throw 'The image build failed.' }
     foreach ($i in 1..3) {
       pwsh -NoProfile -File $PSCommandPath -Step app
-      if ($LASTEXITCODE -eq 0) { Write-Host "released $tag"; exit 0 }
+      if ($LASTEXITCODE -eq 0) {
+        Write-Host "released $tag; checking every page"
+        $url = 'https://' + (az rest --method get --url "$base/Microsoft.App/containerApps/$($E.APP)?$api" --subscription $sub --query properties.configuration.ingress.fqdn -o tsv)
+        $env:RDI_ACCESS_CODE = $E.ACCESS_CODE
+        Set-Location (Join-Path $root 'packages\server')
+        npx tsx src/evals/walkthrough.ts --base=$url
+        if ($LASTEXITCODE -ne 0) { throw "released $tag, but the page check found problems" }
+        exit 0
+      }
       Write-Host "update attempt $i failed"
     }
     throw 'The app update failed.'

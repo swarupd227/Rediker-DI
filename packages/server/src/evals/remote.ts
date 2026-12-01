@@ -2,7 +2,7 @@
 // uses, and checks each turn from the app's own audit record. The tasks it creates are removed again
 // (their audit records stay). With live AI on, every question is billed to the app's AI key.
 // Usage: RDI_ACCESS_CODE=... npx tsx src/evals/remote.ts --base=https://<app> [--only=id,id] [--out=file.json]
-import type { AuditRunTrace } from '@rdi/block-schemas';
+import { validateBlock, type AuditRunTrace } from '@rdi/block-schemas';
 import { writeFileSync } from 'node:fs';
 import WebSocket from 'ws';
 import { problemsWith } from './checks.ts';
@@ -36,7 +36,7 @@ const headersFor = (persona: string) => ({ 'content-type': 'application/json', c
 
 interface Streamed {
   text: Map<string, string>;
-  blocks: Map<string, { type: string; title?: string; subtitle?: string; data: Record<string, unknown> }>;
+  blocks: Map<string, { type: string; title?: string; subtitle?: string; data: Record<string, unknown>; [envelope: string]: unknown }>;
 }
 
 /** Sends one question and collects what streams back until the run ends. */
@@ -62,7 +62,7 @@ async function ask(persona: string, threadId: string, question: string): Promise
       ws.on('message', (raw) => {
         const e = JSON.parse(String(raw)) as { type: string; runId: string; blockId?: string; text?: string; block?: { id: string; type: string; title?: string; subtitle?: string; data: Record<string, unknown> }; ops?: { path: string; value: unknown }[]; error?: { userMessage: string } };
         if (e.type === 'token.delta') seen.text.set(e.blockId!, (seen.text.get(e.blockId!) ?? '') + e.text);
-        else if (e.type === 'block.start') seen.blocks.set(e.block!.id, { type: e.block!.type, title: e.block!.title, subtitle: e.block!.subtitle, data: { ...e.block!.data } });
+        else if (e.type === 'block.start') seen.blocks.set(e.block!.id, { ...e.block!, data: { ...e.block!.data } });
         else if (e.type === 'block.patch') for (const op of e.ops ?? []) { const b = seen.blocks.get(e.blockId!); if (b) b.data[op.path.slice(1)] = op.value; }
         else if (e.type === 'run.completed') done({ runId: e.runId });
         else if (e.type === 'run.failed') done({ runId: e.runId, failed: e.error?.userMessage ?? 'failed' });
@@ -88,6 +88,11 @@ for (const c of cases) {
     const blocks = [...r.seen.blocks.values()].filter((b) => b.type !== 'plan_steps' && b.type !== 'text');
     const problems = problemsWith(c, { outcome: trace.outcome, toolCalls: trace.toolCalls ?? [], shown: [narrative, ...blocks.map((b) => JSON.stringify(b))].join(' '), narrative, removed: trace.numericRemovals ?? [] });
     if (r.failed) problems.push(`run failed: ${trace.error ?? r.failed}`);
+    for (const b of blocks) {
+      // As the web app receives it once complete.
+      const v = validateBlock({ ...b, status: 'complete' });
+      if (!v.ok) problems.push(`"${b.title ?? b.type}" would not display: ${v.issues.slice(0, 3).join('; ')}`);
+    }
     if (!problems.length) pass++;
     cost += trace.costUsd ?? 0;
     const notice = blocks.filter((b) => b.type === 'notice').map((b) => `${String(b.data.message)} ${String(b.data.detail ?? '')}`).join(' ');

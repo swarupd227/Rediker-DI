@@ -308,7 +308,7 @@ export async function startServer(deps: ServerDeps) {
           steps: r.toolCalls.length,
         })),
         total: items.length,
-        totals: { runs: items.length, failed: items.filter((r) => r.outcome === 'failed').length, refused: items.filter((r) => ['unmatched', 'not_supported', 'no_access'].includes(r.outcome)).length, costUsd: Math.round(items.reduce((s, r) => s + r.totalCostUsd, 0) * 1e4) / 1e4 },
+        totals: { runs: items.length, failed: items.filter((r) => r.outcome === 'failed').length, refused: items.filter((r) => r.outcome === 'no_access').length, costUsd: Math.round(items.reduce((s, r) => s + r.totalCostUsd, 0) * 1e4) / 1e4 },
         agents: [...new Set(all.map((r) => r.route.agent))].sort(),
         people: [...new Set(all.map((r) => r.userId))].map((uid) => ({ id: uid, name: nameOf(uid) })),
         since: all.at(-1)?.at ?? null,

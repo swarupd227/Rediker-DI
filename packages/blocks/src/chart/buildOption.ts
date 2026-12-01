@@ -181,6 +181,8 @@ export function buildOption(block: ChartBlock, theme: ChartTheme, reducedMotion:
       splitLine: { lineStyle: { color: theme.grid } },
       axisLabel: { color: theme.muted, fontFamily: theme.fontFamily, formatter: (v: number) => formatAxis(v, y.unit, y.unit === unit ? decimals : undefined) },
       scale: chartType === 'line' || chartType === 'area',
+      // Counts step in whole numbers: a chart of one student must not label its axis 0, 0, 0, 1, 1.
+      ...(y.unit === 'count' ? { minInterval: 1 } : {}),
     })),
     series: series.map((s, i) => {
       const color = colorOf(s);

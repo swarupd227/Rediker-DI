@@ -41,6 +41,9 @@ export async function searchStudents(pool: Pool, text: string, purviewGrades?: s
 
 export class StudentNotFound extends Error {}
 
+/** Attendance that wasn't taken in a year is not measured: shown as a dash, never as 0. */
+const measured = (v: number | null | undefined) => (v === null || v === undefined ? null : Number(v));
+
 /** The Student 360 page for one student-year (its enrolment id), as an AppView of blocks. */
 export async function student360(pool: Pool, enrollmentId: number, purviewGrades?: string[]): Promise<AppView> {
   const run = q(pool);
@@ -53,8 +56,8 @@ export async function student360(pool: Pool, enrollmentId: number, purviewGrades
 
   const [att] = await run<{ school_days: number; absence_days: number; tardies: number; unexcused_absence_days: number; absence_pct: number | null }>('SELECT school_days, absence_days, tardies, unexcused_absence_days, absence_pct FROM k12f_attendance_summary WHERE enrollment_id = ?', [enrollmentId]);
   const [beh] = await run<{ incidents: number; suspensions: number }>('SELECT incidents, suspensions FROM k12f_behavior_summary WHERE enrollment_id = ?', [enrollmentId]);
-  const years = await run<{ enrollment_id: number; school_year: string; grade_level: string; homeroom: string; absence_days: number; absence_pct: number | null; tardies: number; incidents: number; is_active: number }>(
-    `SELECT e.enrollment_id, e.school_year, e.grade_level, e.homeroom, COALESCE(a.absence_days, 0) AS absence_days, a.absence_pct, COALESCE(a.tardies, 0) AS tardies, COALESCE(b.incidents, 0) AS incidents, e.is_active
+  const years = await run<{ enrollment_id: number; school_year: string; grade_level: string; homeroom: string; absence_days: number | null; absence_pct: number | null; tardies: number | null; incidents: number; is_active: number }>(
+    `SELECT e.enrollment_id, e.school_year, e.grade_level, e.homeroom, a.absence_days, a.absence_pct, a.tardies, COALESCE(b.incidents, 0) AS incidents, e.is_active
      FROM k12f_enrollment e LEFT JOIN k12f_attendance_summary a ON a.enrollment_id = e.enrollment_id LEFT JOIN k12f_behavior_summary b ON b.enrollment_id = e.enrollment_id
      WHERE e.student_key = ? ORDER BY e.year_sort`,
     [e.student_key],
@@ -86,9 +89,9 @@ export async function student360(pool: Pool, enrollmentId: number, purviewGrades
     data: {
       layout: 'row',
       items: [
-        { label: 'Days absent', value: Number(att?.absence_days ?? 0), unit: 'number', format: { decimals: 1 } },
-        { label: '% of school days absent', value: absencePct === null ? 0 : Math.round(absencePct * 10) / 10, unit: 'percent', format: { decimals: 1 } },
-        { label: 'Tardies', value: Number(att?.tardies ?? 0), unit: 'count', format: { decimals: 0 } },
+        { label: 'Days absent', value: measured(att?.absence_days), unit: 'number', format: { decimals: 1 } },
+        { label: '% of school days absent', value: absencePct === null ? null : Math.round(Number(absencePct) * 10) / 10, unit: 'percent', format: { decimals: 1 } },
+        { label: 'Tardies', value: measured(att?.tardies), unit: 'count', format: { decimals: 0 } },
         { label: 'Discipline incidents', value: Number(beh?.incidents ?? 0), unit: 'count', format: { decimals: 0 } },
       ],
     },
@@ -110,7 +113,7 @@ export async function student360(pool: Pool, enrollmentId: number, purviewGrades
         { field: 'tardies', headerName: 'Tardies', type: 'count' },
         { field: 'incidents', headerName: 'Incidents', type: 'count' },
       ],
-      rows: years.map((y) => ({ year: y.school_year, grade: y.grade_level, homeroom: y.homeroom, absent: Number(y.absence_days), pct: y.absence_pct === null ? null : Math.round(Number(y.absence_pct) * 10) / 10, tardies: Number(y.tardies), incidents: Number(y.incidents) })),
+      rows: years.map((y) => ({ year: y.school_year, grade: y.grade_level, homeroom: y.homeroom, absent: measured(y.absence_days), pct: y.absence_pct === null ? null : Math.round(Number(y.absence_pct) * 10) / 10, tardies: measured(y.tardies), incidents: Number(y.incidents) })),
       rowCount: years.length,
       rowActions: years.map((y) => (y.enrollment_id === enrollmentId ? {} : { link: `/students/${y.enrollment_id}` })),
     },
