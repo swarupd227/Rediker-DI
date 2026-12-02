@@ -6,7 +6,7 @@ Everything goes into the **Microsoft Azure Sponsorship** subscription. There are
   1. Create the resource group, registry and MySQL server with the `az group`, `az acr` and `az mysql` commands from steps 2–3.
   2. Build both images with `az acr build` from the extracted bundle.
   3. Run `pwsh deploy/azure/deploy.ps1 -Step env`, then `-Step seed`, then `-Step app`. `-Step status` shows what is deployed.
-  4. To update the running app after new commits: `pwsh deploy/azure/deploy.ps1 -Step release`. Then check it with `npx tsx src/evals/remote.ts --base=<app URL>` in `packages/server`, with the access code in `RDI_ACCESS_CODE`.
+  4. To update the running app: commit, push to GitHub, then `pwsh deploy/azure/deploy.ps1 -Step release`. Azure builds the pushed commit from the repository, and the release walks every page as every demo user. Then check it with `npx tsx src/evals/remote.ts --base=<app URL>` in `packages/server`, with the access code in `RDI_ACCESS_CODE`.
 - **From Azure Cloud Shell (Bash)**, with the blocks below. Every block starts from a fresh Cloud Shell: it sets the subscription and reads the names saved in step 1 from `~/rediker.env`. If that file is gone (Cloud Shell without storage loses it), see [Recovering `~/rediker.env`](#recovering-redikerenv).
 
 What gets created, all in **East US 2**, in one resource group:
@@ -193,23 +193,21 @@ It should include `access code on`, plus either `live Claude (key from settings)
 
 ## Updating after new commits
 
-1. On the laptop, run `npm run deploy:bundle` and upload the new `.tgz` to Cloud Shell.
-2. Run this block. It rebuilds the app image only, and the data is untouched:
+1. Commit and push to GitHub.
+2. Run this block. Azure builds the app image straight from the repository, and the data is untouched:
 
 ```bash
 az account set --subscription "Microsoft Azure Sponsorship"
 (
   set -e
   source ~/rediker.env
-  BUNDLE=$(ls -t ~/rediker-di-*.tgz | head -1); [ -n "$BUNDLE" ] || { echo "Upload a bundle first"; exit 1; }
-  rm -rf ~/rediker-di && mkdir ~/rediker-di && tar -xzf $BUNDLE -C ~/rediker-di && cd ~/rediker-di
-  TAG=$(basename $BUNDLE .tgz | sed 's/^rediker-di-//')
+  REPO=https://github.com/swarupd227/Rediker-DI.git
+  SHA=$(git ls-remote $REPO refs/heads/main | cut -f1); TAG=${SHA:0:7}
   echo "Building rediker-di:$TAG"
-  az acr build --registry $ACR --image rediker-di:$TAG --image rediker-di:latest --no-logs --output none .
+  az acr build --registry $ACR --image rediker-di:$TAG --image rediker-di:latest --no-logs --output none "$REPO#$SHA"
   ACR_SERVER=$(az acr show --name $ACR --query loginServer -o tsv)
   az containerapp update --name $APP --resource-group $RG --image $ACR_SERVER/rediker-di:$TAG --output none
   sed -i "s/^TAG=.*/TAG=$TAG/" ~/rediker.env
-  rm -f ~/rediker-di-*.tgz && rm -rf ~/rediker-di/.snapshot
   echo "Deployed $TAG"
 )
 ```

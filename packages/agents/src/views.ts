@@ -323,7 +323,7 @@ async function dataQuality(pool: Pool, svc: SemanticService): Promise<AppView> {
 }
 
 /** Home: the day's briefing, from the same governed figures. */
-export async function k12Home(svc: SemanticService, ctx: ViewContext, who: { firstName: string }): Promise<Omit<HomeBriefing, 'build'>> {
+export async function k12Home(svc: SemanticService, ctx: ViewContext, who: { firstName: string; apps: readonly string[] }): Promise<Omit<HomeBriefing, 'build'>> {
   const p = new Page(svc, ctx);
   const year = svc.build.currentYear;
   await p.q('now', ['enrolled_students', 'attendance_rate', 'chronically_absent_students', 'at_risk_of_chronic_absence', 'incidents', 'watch_list_students', 'students_without_emergency_contact']);
@@ -350,6 +350,8 @@ export async function k12Home(svc: SemanticService, ctx: ViewContext, who: { fir
     freshness: { kind: 'static' as const },
     data: { layout: 'row' as const, items: [kpi('enrolled_students').data, kpi('attendance_rate').data, kpi('at_risk_of_chronic_absence').data, kpi('incidents').data] },
   };
+  // A row links to its page only for someone who may open that page; the question beside it stays.
+  const page = (app: string) => (who.apps.includes(app) ? { link: `/${app}` } : {});
   const needs: ListBlock = {
     id: newBlockId('hnd'),
     type: 'list',
@@ -360,9 +362,9 @@ export async function k12Home(svc: SemanticService, ctx: ViewContext, who: { fir
     data: {
       layout: 'list',
       items: [
-        { id: 'wl', title: agree(`${p.fmt('now', 'watch_list_students')} students on the watch list`), subtitle: 'Approaching chronic absence and three or more incidents this year', icon: 'alert', link: '/earlywarning', badge: { label: 'Early warning', tone: 'danger' }, why: 'Attendance and behavior warning signs together are the strongest early predictor of disengagement in this data. No student is chronically absent yet; these are the closest.', actions: [{ label: 'Who are they?', link: `/c/new?q=${encodeURIComponent('Which students are on the watch list?')}` }] },
-        { id: 'ar', title: agree(`${p.fmt('now', 'at_risk_of_chronic_absence')} students at risk of chronic absence`), subtitle: 'Absent 5% to under 10% of school days so far', icon: 'alert', link: '/attendance', badge: { label: 'Attendance', tone: 'warning' }, actions: [{ label: 'By grade', link: `/c/new?q=${encodeURIComponent('Students at risk of chronic absence by grade')}` }] },
-        { id: 'ec', title: agree(`${p.fmt('now', 'students_without_emergency_contact')} students without an emergency contact`), subtitle: 'No contact is marked as an emergency contact in AdminPlus', icon: 'alert', link: '/contacts', badge: { label: 'Contacts', tone: 'warning' }, actions: [{ label: 'Who?', link: `/c/new?q=${encodeURIComponent('Which students have no emergency contact?')}` }] },
+        { id: 'wl', title: agree(`${p.fmt('now', 'watch_list_students')} students on the watch list`), subtitle: 'Approaching chronic absence and three or more incidents this year', icon: 'alert', ...page('earlywarning'), badge: { label: 'Early warning', tone: 'danger' }, why: 'Attendance and behavior warning signs together are the strongest early predictor of disengagement in this data. No student is chronically absent yet; these are the closest.', actions: [{ label: 'Who are they?', link: `/c/new?q=${encodeURIComponent('Which students are on the watch list?')}` }] },
+        { id: 'ar', title: agree(`${p.fmt('now', 'at_risk_of_chronic_absence')} students at risk of chronic absence`), subtitle: 'Absent 5% to under 10% of school days so far', icon: 'alert', ...page('attendance'), badge: { label: 'Attendance', tone: 'warning' }, actions: [{ label: 'By grade', link: `/c/new?q=${encodeURIComponent('Students at risk of chronic absence by grade')}` }] },
+        { id: 'ec', title: agree(`${p.fmt('now', 'students_without_emergency_contact')} students without an emergency contact`), subtitle: 'No contact is marked as an emergency contact in AdminPlus', icon: 'alert', ...page('contacts'), badge: { label: 'Contacts', tone: 'warning' }, actions: [{ label: 'Who?', link: `/c/new?q=${encodeURIComponent('Which students have no emergency contact?')}` }] },
       ],
     },
   };

@@ -62,6 +62,14 @@ for (const [id, persona] of Object.entries(PERSONAS)) {
   const h = home.body as HomeBriefing | null;
   if (h) console.log(`  home ${home.ms} ms: ${h.narrative ?? '(no narrative)'}`);
   if (h) renders(h.sections.flatMap((s) => s.blocks), `${id}: home`);
+  // Home offers no link to a page this person may not open.
+  for (const b of h?.sections.flatMap((s) => s.blocks) ?? []) {
+    if (b.type !== 'list') continue;
+    for (const item of b.data.items) {
+      const view = VIEWS.find((v) => item.link === `/${v}`);
+      if (view) expect(persona.apps.includes(view), `${id}: home links to ${view}, which they can't open`);
+    }
+  }
   pages.push({ persona: id, page: 'home', ms: home.ms, body: h });
 
   for (const view of VIEWS) {
