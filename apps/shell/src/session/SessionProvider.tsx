@@ -110,9 +110,12 @@ function SessionBootstrap({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session) return;
     let cancelled = false;
-    api.notifications().then((n) => !cancelled && setNotifications(n), () => {});
+    const refresh = () => void api.notifications().then((n) => !cancelled && setNotifications(n), () => {});
+    refresh();
+    const everyMinute = setInterval(refresh, 60_000);
     return () => {
       cancelled = true;
+      clearInterval(everyMinute);
     };
   }, [api, session]);
 

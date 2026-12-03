@@ -32,6 +32,8 @@ export interface AnalyticsInput {
   canViewSql: boolean;
   history: MemoryTurn[];
   contextLabels: string[];
+  /** The specialist the Concierge picked; without one this is Analytics Q&A. */
+  specialist?: { name: string; guidance: string };
 }
 
 export interface AnalyticsOutcome {
@@ -114,7 +116,8 @@ function systemPrompt(svc: SemanticService, input: AnalyticsInput) {
       return `- ${d.name}: ${d.label}. Values: ${values.length > 40 ? `${values.slice(0, 40).join(', ')} … (${values.length} in all)` : values.join(', ')}`;
     })
     .join('\n');
-  return `You are the Analytics Q&A agent inside Rediker DI, the data intelligence assistant for ${input.school}, a K-12 school using Rediker AdminPlus. You answer questions about the school's data for its staff.
+  const who = input.specialist ? `the ${input.specialist.name} agent` : 'the Analytics Q&A agent';
+  return `${input.specialist ? `${input.specialist.guidance}\n\n` : ''}You are ${who} inside Rediker DI, the data intelligence assistant for ${input.school}, a K-12 school using Rediker AdminPlus. You answer questions about the school's data for its staff.
 
 How you work:
 1. Read the question, the conversation so far and the catalog matches supplied with it.
@@ -203,7 +206,8 @@ export async function runAnalytics(input: AnalyticsInput, deps: { model: ModelCl
   const requests: SemanticQueryRequest[] = [];
   const ctx = { purviewGrades: input.purviewGrades, canViewSql: input.canViewSql };
 
-  sink.routing(AGENT_NAME, 'Question about governed school data');
+  const agent = input.specialist?.name ?? AGENT_NAME;
+  sink.routing(agent, input.specialist ? `A question about ${input.specialist.name.toLowerCase()}` : 'Question about governed school data');
   const plan = sink.plan('Answering from governed data', AGENT_NAME, [{ id: 'match', label: 'Matching your question to school definitions', agent: AGENT_NAME, state: 'running', operation: 'semantic.search' }]);
   const asked = [input.question, ...input.contextLabels].join(' ');
   const catalog = svc.search(asked);

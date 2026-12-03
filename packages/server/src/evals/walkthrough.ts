@@ -108,6 +108,14 @@ for (const [id, persona] of Object.entries(PERSONAS)) {
   const activity = await get('/v1/activity');
   expect(persona.apps.includes('audit') ? activity.status === 200 : activity.status === 404, `${id}: activity ${activity.status}`);
 
+  // To-dos are for those who work with students; nobody sees a task outside their grades.
+  const todo = await get('/v1/tasks');
+  expect(persona.apps.includes('todos') ? todo.status === 200 : todo.status === 404, `${id}: to-dos ${todo.status}`);
+  if (persona.purviewGrades) {
+    const items = (todo.body as { items: { grades: string[] }[] } | null)?.items ?? [];
+    expect(items.every((t) => t.grades.every((g) => persona.purviewGrades!.includes(g))), `${id}: sees a task outside the grades`);
+  }
+
   // Student search and Student 360 stay inside the person's grades.
   const found = ((await get('/v1/search?q=Pra&kind=student')).body as { results: SearchResult[] } | null)?.results.filter((x) => x.link.startsWith('/students/')) ?? [];
   if (!persona.apps.includes('students')) expect(!found.length, `${id}: search returned students`);

@@ -29,6 +29,8 @@ export const APP_DDL = [
   `CREATE TABLE IF NOT EXISTS app_audit (run_id VARCHAR(40) PRIMARY KEY, at DATETIME(3) NOT NULL, user_id VARCHAR(64) NOT NULL, outcome VARCHAR(24) NOT NULL, record JSON NOT NULL, KEY (at))`,
   // Feedback people sent and files they exported.
   `CREATE TABLE IF NOT EXISTS app_activity (id VARCHAR(40) PRIMARY KEY, at DATETIME(3) NOT NULL, user_id VARCHAR(64) NOT NULL, kind VARCHAR(24) NOT NULL, record JSON NOT NULL, KEY (at))`,
+  // Follow-ups: proposed, then approved or rejected by a person.
+  `CREATE TABLE IF NOT EXISTS app_task (id VARCHAR(40) PRIMARY KEY, at DATETIME(3) NOT NULL, status VARCHAR(16) NOT NULL, record JSON NOT NULL, KEY (at))`,
 ];
 
 // ---- secrets ------------------------------------------------------------------------------------

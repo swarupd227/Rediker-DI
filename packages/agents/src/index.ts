@@ -6,5 +6,7 @@ export * from './concierge.ts';
 export * from './model.ts';
 export * from './prescreen.ts';
 export * from './sink.ts';
+export * from './specialists.ts';
+export * from './tasks.ts';
 export * from './students.ts';
 export * from './views.ts';

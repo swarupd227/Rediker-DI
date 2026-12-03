@@ -7,6 +7,7 @@ import { SemanticService } from '@rdi/semantic';
 import { appPool, readerPool, SettingStore, warehouseAvailable } from '@rdi/warehouse';
 import { ActivityLog } from './activity.ts';
 import { startServer } from './server.ts';
+import { assignees, Tasks } from './tasks.ts';
 import { ThreadStore } from './threads.ts';
 
 const TENANT = process.env.RDI_TENANT ?? 'murthys_academy';
@@ -20,10 +21,11 @@ if (!(await warehouseAvailable(pool))) {
 const app = appPool();
 const semantic = await SemanticService.create(pool, TENANT);
 const audit = new AuditLog({ pool: app });
-const concierge = new Concierge({ semantic, pool, model: null, audit, tenant: TENANT });
+const tasks = new Tasks(app);
+const concierge = new Concierge({ semantic, pool, model: null, audit, tenant: TENANT, tasks: { store: tasks, people: assignees } });
 const ai = new AiConnection(new SettingStore(app), (model) => concierge.setModel(process.argv.includes('--offline') ? null : model));
 const status = await ai.init();
-await startServer({ port, semantic, pool, concierge, audit, ai, threadStore: new ThreadStore(app), activity: new ActivityLog(app), accessCode: process.env.DI_DEMO_ACCESS_CODE || undefined, secret: process.env.DI_SECRET_KEY, staticDir: process.env.DI_STATIC_DIR });
+await startServer({ port, semantic, pool, concierge, audit, ai, threadStore: new ThreadStore(app), activity: new ActivityLog(app), tasks, accessCode: process.env.DI_DEMO_ACCESS_CODE || undefined, secret: process.env.DI_SECRET_KEY, staticDir: process.env.DI_STATIC_DIR });
 console.log(
   [
     `Rediker DI server on http://localhost:${port}`,

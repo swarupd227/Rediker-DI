@@ -9,6 +9,8 @@ import type { AuditLog } from './audit.ts';
 import type { ModelClient, Usage } from './model.ts';
 import { prescreen } from './prescreen.ts';
 import type { RunSink } from './sink.ts';
+import { specialistFor } from './specialists.ts';
+import { FOLLOW_UP_SETS, followUpRequest, NothingToFollowUp, proposeFollowUp, type Assignee, type TaskStore } from './tasks.ts';
 import { searchStudents } from './students.ts';
 
 export interface Persona {
@@ -37,7 +39,7 @@ export class Concierge {
   private readonly memory = new Map<string, MemoryTurn[]>();
 
   constructor(
-    private readonly deps: { semantic: SemanticService; pool: Pool; model: ModelClient | null; audit: AuditLog; tenant: string },
+    private readonly deps: { semantic: SemanticService; pool: Pool; model: ModelClient | null; audit: AuditLog; tenant: string; tasks?: { store: TaskStore; people: () => Assignee[] } },
   ) {}
 
   get live() {
@@ -54,6 +56,7 @@ export class Concierge {
     const screened = prescreen(turn.text);
     let outcome = 'answer';
     let agent = AGENT_NAME;
+    let modelled = false;
     let toolCalls: Parameters<AuditLog['write']>[0]['toolCalls'] = [];
     let usage: Usage[] = [];
     let numericRemovals: string[] = [];
@@ -63,6 +66,9 @@ export class Concierge {
         agent = 'DI Concierge';
         outcome = 'not_supported';
         await sink.block(noticeBlock('not_supported', 'That looked like an access key, so I dropped it and didn’t keep it.', agent, turn.runId, { detail: 'Keys are set by your DI administrator in AI settings, never in a conversation.' }));
+      } else if (this.deps.tasks && followUpRequest(screened.text)) {
+        agent = 'Student Support';
+        outcome = await this.followUp(who, turn, screened.text, sink);
       } else if (WRITE.test(screened.text) && !READ_VERBS.test(screened.text.trim())) {
         agent = 'DI Concierge';
         outcome = 'not_supported';
@@ -71,8 +77,11 @@ export class Concierge {
       } else if (await this.studentLookup(who, turn, screened, sink)) {
         agent = 'Student 360';
       } else {
+        const specialist = specialistFor(screened.text) ?? undefined;
+        agent = specialist?.name ?? AGENT_NAME;
+        modelled = true;
         const result = await runAnalytics(
-          { runId: turn.runId, question: screened.text, school: this.deps.semantic.model.schoolName, user: { name: who.name, title: who.title }, purviewGrades: who.purviewGrades, canViewSql: who.canViewSql, history: this.memory.get(turn.threadId) ?? [], contextLabels: turn.contextLabels },
+          { runId: turn.runId, question: screened.text, school: this.deps.semantic.model.schoolName, user: { name: who.name, title: who.title }, purviewGrades: who.purviewGrades, canViewSql: who.canViewSql, history: this.memory.get(turn.threadId) ?? [], contextLabels: turn.contextLabels, specialist },
           { model: this.deps.model, semantic: this.deps.semantic },
           sink,
         );
@@ -98,7 +107,7 @@ export class Concierge {
           runId: turn.runId,
           question: screened.text,
           maskedIdentifiers: screened.findings.length,
-          route: { agent, mode: agent === AGENT_NAME ? (this.live ? 'live' : 'offline') : 'deterministic' },
+          route: { agent, mode: modelled ? (this.live ? 'live' : 'offline') : 'deterministic' },
           toolCalls,
           outcome,
           numericRemovals,
@@ -111,6 +120,36 @@ export class Concierge {
         .catch((e: unknown) => console.error('[audit]', e));
     }
     return { outcome };
+  }
+
+  /** Prepares a follow-up for approval. Code picks the students; no model is involved. */
+  private async followUp(who: Persona, turn: Turn, text: string, sink: RunSink): Promise<string> {
+    const agent = 'Student Support';
+    const { store, people } = this.deps.tasks!;
+    const request = followUpRequest(text)!;
+    sink.routing(agent, 'Request to prepare a follow-up');
+    if (!people().some((p) => p.id === who.id && p.canFollowUp)) {
+      await sink.block(noticeBlock('no_access', 'Preparing follow-ups for students is outside your access.', agent, turn.runId, { permission: 'Student access' }));
+      return 'no_access';
+    }
+    if (!request.set) {
+      await sink.block(noticeBlock('uncertain', 'Which students should the follow-up be for?', agent, turn.runId, { options: Object.values(FOLLOW_UP_SETS).slice(0, 3).map((s, i) => ({ id: `o${i + 1}`, label: `Create a task: ${s.title.charAt(0).toLowerCase()}${s.title.slice(1)}` })) }));
+      return 'clarify';
+    }
+    if (request.grades && who.purviewGrades && !request.grades.every((g) => who.purviewGrades!.includes(g))) {
+      await sink.block(noticeBlock('no_access', 'That’s outside the grades you can see.', agent, turn.runId, { permission: 'Grade access' }));
+      return 'no_access';
+    }
+    try {
+      const task = await proposeFollowUp(this.deps.semantic, people(), who, { set: request.set, grades: request.grades });
+      await store.save(task);
+      await sink.text(`I prepared a follow-up: **${task.title}**, ${task.total} ${task.total === 1 ? 'student' : 'students'}, proposed owner ${task.ownerName}. Nothing is created until it is approved. [Review it in To-dos](/todos).`, agent);
+      return 'answer';
+    } catch (e) {
+      if (!(e instanceof NothingToFollowUp)) throw e;
+      await sink.block(noticeBlock('uncertain', e.message, agent, turn.runId));
+      return 'not_found';
+    }
   }
 
   /** "Tell me about Aarav Shah" or a student number: the matching students, each opening Student 360. */

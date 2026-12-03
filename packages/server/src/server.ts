@@ -7,13 +7,14 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { AppId, AuditLogPage, AuditRunTrace, ClientMessage, HomeBriefing, SearchResult, SendMessageRequest, Session, StreamEvent, StreamingEnvelope, ThreadSummary } from '@rdi/block-schemas';
-import { AiConnection, AuditLog, Concierge, k12Home, k12View, searchStudents, student360, StudentNotFound, type K12ViewId, type RunSink } from '@rdi/agents';
+import { AiConnection, AuditLog, Concierge, FOLLOW_UP_SETS, k12Home, k12View, NothingToFollowUp, proposeFollowUp, searchStudents, student360, StudentNotFound, type K12ViewId, type RunSink } from '@rdi/agents';
 import type { SemanticService } from '@rdi/semantic';
 import type { Pool } from '@rdi/warehouse';
 import { ActivityLog, readActivity } from './activity.ts';
 import { fileSender, sendBody } from './compress.ts';
 import { demoGate } from './gate.ts';
 import { DEFAULT_PERSONA, isPersona, PERSONAS, type PersonaDef } from './personas.ts';
+import { assignees, decide, forPerson, maySee, taskNotifications, Tasks, type TaskAction } from './tasks.ts';
 import type { ThreadStore } from './threads.ts';
 
 type Emit = Omit<StreamEvent, 'threadId' | 'seq' | 'ts'> & Record<string, unknown>;
@@ -38,6 +39,8 @@ export interface ServerDeps {
   threadStore?: ThreadStore;
   /** Where feedback and exports are kept; without it they live in memory only. */
   activity?: ActivityLog;
+  /** Follow-ups; the same store the Concierge proposes into. */
+  tasks?: Tasks;
   /** A shared demo access code; without it there is no gate (local development). */
   accessCode?: string;
   /** Signs the access-code cookie. */
@@ -53,6 +56,8 @@ export async function startServer(deps: ServerDeps) {
   const { port, semantic, pool, concierge } = deps;
   const store = deps.threadStore;
   const activity = deps.activity ?? new ActivityLog();
+  const tasks = deps.tasks ?? new Tasks();
+  const readNotes = new Set<string>();
   const threads: Map<string, Thread> = store ? await store.loadAll() : new Map();
   const gate = demoGate(deps.accessCode, deps.secret ?? 'rediker-di-local');
   const sockets = new Map<WebSocket, { persona: string; subs: Set<string> }>();
@@ -273,8 +278,43 @@ export async function startServer(deps: ServerDeps) {
         return json(res, r.ok ? 200 : 400, r);
       }
     }
-    if (method === 'GET' && path === '/v1/notifications') return json(res, 200, { notifications: [] });
-    if (method === 'POST' && path === '/v1/notifications/read') return json(res, 204);
+    if (method === 'GET' && path === '/v1/notifications') {
+      const read = new Set([...readNotes].filter((k) => k.startsWith(`${who.id}|`)).map((k) => k.slice(who.id.length + 1)));
+      return json(res, 200, { notifications: taskNotifications(who, await tasks.all(), read) });
+    }
+    if (method === 'POST' && path === '/v1/notifications/read') {
+      const body = await readBody<{ ids?: unknown }>(req).catch(() => ({ ids: [] }));
+      if (Array.isArray(body.ids)) for (const n of body.ids.slice(0, 200)) readNotes.add(`${who.id}|${String(n).slice(0, 80)}`);
+      return json(res, 204);
+    }
+    // ---- follow-ups: proposed here or by an agent, created only on a person's approval ----
+    const taskPath = /^\/v1\/tasks(?:\/(tsk_[a-z0-9]+))?$/.exec(path);
+    if (taskPath) {
+      if (!who.apps.includes('todos')) return json(res, 404, { code: 'NOT_FOUND' });
+      if (method === 'GET' && !taskPath[1]) return json(res, 200, { items: (await tasks.all()).filter((t) => maySee(who, t)).map((t) => forPerson(who, t)) });
+      if (method === 'POST' && !taskPath[1]) {
+        const body = await readBody<{ set?: string }>(req).catch(() => ({}) as { set?: string });
+        const set = Object.keys(FOLLOW_UP_SETS).find((k) => k === body.set) as keyof typeof FOLLOW_UP_SETS | undefined;
+        if (!set) return json(res, 400, { code: 'INVALID_INPUT' });
+        try {
+          await tasks.save(await proposeFollowUp(semantic, assignees(), who, { set }));
+          return json(res, 204);
+        } catch (e) {
+          if (e instanceof NothingToFollowUp) return json(res, 409, { code: 'NOTHING', message: e.message });
+          throw e;
+        }
+      }
+      if (method === 'POST' && taskPath[1]) {
+        const task = await tasks.get(taskPath[1]);
+        if (!task || !maySee(who, task)) return json(res, 404, { code: 'NOT_FOUND' });
+        const body = await readBody<TaskAction>(req).catch(() => ({}) as TaskAction);
+        const next = ['approve', 'reject', 'done'].includes(body.action) ? decide(who, task, body) : 'invalid';
+        if (next === 'forbidden') return json(res, 403, { code: 'FORBIDDEN' });
+        if (next === 'invalid') return json(res, 400, { code: 'INVALID_INPUT' });
+        await tasks.save(next);
+        return json(res, 204);
+      }
+    }
     if (method === 'POST' && (path === '/v1/feedback' || path === '/v1/feedback/general' || path === '/v1/exports')) {
       const entry = readActivity(path, await readBody<Record<string, unknown>>(req).catch(() => ({})));
       if (!entry) return json(res, 400, { code: 'INVALID_INPUT' });

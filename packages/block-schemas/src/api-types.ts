@@ -16,6 +16,7 @@ export type AppId =
   | 'contacts'
   | 'earlywarning'
   | 'dq'
+  | 'todos'
   | 'audit'
   | 'admin';
 
@@ -102,6 +103,38 @@ export interface ActivityEntry {
   format?: 'csv' | 'pdf';
   title?: string;
   rows?: number;
+}
+
+export type FollowUpSet = 'watch_list' | 'at_risk' | 'chronic' | 'no_emergency_contact';
+
+/** A follow-up: proposed until a person approves it. */
+export interface FollowUpTask {
+  id: string;
+  status: 'proposed' | 'open' | 'done' | 'rejected';
+  set: FollowUpSet;
+  title: string;
+  year: string;
+  total: number;
+  students: { enrollmentId: number; name: string; grade: string }[];
+  /** Every grade the students may be in: who can see or own the task depends on it. */
+  grades: string[];
+  ownerId: string;
+  ownerName: string;
+  due: string;
+  requestedById: string;
+  requestedByName: string;
+  createdAt: string;
+  decidedByName?: string;
+  decidedAt?: string;
+  doneByName?: string;
+  doneAt?: string;
+}
+
+/** A task as one person sees it. */
+export interface FollowUpTaskView extends FollowUpTask {
+  canDecide: boolean;
+  canComplete: boolean;
+  owners?: { id: string; name: string }[];
 }
 
 export type NotificationGroup = 'system' | 'agent_runs';

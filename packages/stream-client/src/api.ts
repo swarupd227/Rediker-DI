@@ -2,7 +2,7 @@
 import type {
   AuditLogPage,
   AuditRunTrace,
-  ActivityEntry,
+  ActivityEntry, FollowUpSet, FollowUpTaskView,
   AppNotification,
   AppView,
   AppViewId,
@@ -111,6 +111,13 @@ export function createApiClient({ baseUrl, token }: ApiClientOptions) {
     feedback: (f: { runId: string; rating: 'up' | 'down'; comment?: string }) => send<void>('POST', '/v1/feedback', f),
     /** Feedback about DI or a page, from the header's Feedback button. */
     generalFeedback: (f: { comment: string; page: string }) => send<void>('POST', '/v1/feedback/general', f),
+    /** Follow-ups this person may see. */
+    tasks: () => get<{ items: FollowUpTaskView[] }>('/v1/tasks').then((r) => r.items),
+    proposeTask: async (body: { set: FollowUpSet }) => {
+      const res = await fetch(`${baseUrl}/v1/tasks`, { method: 'POST', headers: headers(), body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? 'The follow-up could not be prepared.');
+    },
+    decideTask: (id: string, body: { action: 'approve' | 'reject' | 'done'; ownerId?: string; due?: string }) => send<void>('POST', `/v1/tasks/${encodeURIComponent(id)}`, body),
     /** Records a file about to leave DI. */
     exportLog: (e: { format: 'csv' | 'pdf'; title: string; page: string; rows?: number }) => send<void>('POST', '/v1/exports', e),
     /** Feedback and exports, for administrators. */

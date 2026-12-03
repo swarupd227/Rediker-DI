@@ -1,6 +1,7 @@
 // The sidebar (spec 6.2, FE-EXP-003): new task, search, the user's tasks with their live state, and
 // only the apps the user's role permits. Collapses to icons with
 // tooltips; on tablets and phones it is a menu drawer.
+import { NotificationsButton } from './NotificationsPanel.tsx';
 import { Fragment } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, NavLink, useMatch } from 'react-router';
@@ -169,6 +170,7 @@ export function NavRail() {
         {drawer ? (
           <div className={styles.foot}>
             <UserMenu />
+            <NotificationsButton />
           </div>
         ) : (
           expanded && <p className={styles.tenantFoot}>{session.tenant.name}</p>
