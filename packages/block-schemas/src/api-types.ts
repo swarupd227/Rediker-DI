@@ -17,6 +17,7 @@ export type AppId =
   | 'earlywarning'
   | 'dq'
   | 'todos'
+  | 'reports'
   | 'audit'
   | 'admin';
 
@@ -135,6 +136,25 @@ export interface FollowUpTaskView extends FollowUpTask {
   canDecide: boolean;
   canComplete: boolean;
   owners?: { id: string; name: string }[];
+}
+
+export type ReportSchedule = 'on_demand' | 'weekly' | 'monthly';
+
+/** A saved governed query. It holds no figures. */
+export interface SavedReport {
+  id: string;
+  ownerId: string;
+  title: string;
+  metric: string;
+  dimension?: string;
+  schedule: ReportSchedule;
+  createdAt: string;
+  openedAt?: string;
+}
+
+export interface ReportList {
+  items: SavedReport[];
+  measures: { name: string; label: string; dimensions: { name: string; label: string }[] }[];
 }
 
 export type NotificationGroup = 'system' | 'agent_runs';

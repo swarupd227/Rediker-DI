@@ -7,13 +7,14 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { AppId, AuditLogPage, AuditRunTrace, ClientMessage, HomeBriefing, SearchResult, SendMessageRequest, Session, StreamEvent, StreamingEnvelope, ThreadSummary } from '@rdi/block-schemas';
-import { AiConnection, AuditLog, Concierge, FOLLOW_UP_SETS, k12Home, k12View, NothingToFollowUp, proposeFollowUp, searchStudents, student360, StudentNotFound, type K12ViewId, type RunSink } from '@rdi/agents';
+import { AiConnection, AuditLog, Concierge, FOLLOW_UP_SETS, k12Home, k12View, newReport, NothingToFollowUp, proposeFollowUp, runReport, searchStudents, student360, StudentNotFound, type K12ViewId, type RunSink } from '@rdi/agents';
 import type { SemanticService } from '@rdi/semantic';
 import type { Pool } from '@rdi/warehouse';
 import { ActivityLog, readActivity } from './activity.ts';
 import { fileSender, sendBody } from './compress.ts';
 import { demoGate } from './gate.ts';
 import { DEFAULT_PERSONA, isPersona, PERSONAS, type PersonaDef } from './personas.ts';
+import { reportNotifications, Reports } from './reports.ts';
 import { assignees, decide, forPerson, maySee, taskNotifications, Tasks, type TaskAction } from './tasks.ts';
 import type { ThreadStore } from './threads.ts';
 
@@ -41,6 +42,7 @@ export interface ServerDeps {
   activity?: ActivityLog;
   /** Follow-ups; the same store the Concierge proposes into. */
   tasks?: Tasks;
+  reports?: Reports;
   /** A shared demo access code; without it there is no gate (local development). */
   accessCode?: string;
   /** Signs the access-code cookie. */
@@ -58,6 +60,7 @@ export async function startServer(deps: ServerDeps) {
   const activity = deps.activity ?? new ActivityLog();
   const tasks = deps.tasks ?? new Tasks();
   const readNotes = new Set<string>();
+  const reports = deps.reports ?? new Reports();
   const threads: Map<string, Thread> = store ? await store.loadAll() : new Map();
   const gate = demoGate(deps.accessCode, deps.secret ?? 'rediker-di-local');
   const sockets = new Map<WebSocket, { persona: string; subs: Set<string> }>();
@@ -280,12 +283,45 @@ export async function startServer(deps: ServerDeps) {
     }
     if (method === 'GET' && path === '/v1/notifications') {
       const read = new Set([...readNotes].filter((k) => k.startsWith(`${who.id}|`)).map((k) => k.slice(who.id.length + 1)));
-      return json(res, 200, { notifications: taskNotifications(who, await tasks.all(), read) });
+      const due = who.apps.includes('reports') ? reportNotifications(await reports.mine(who.id), read) : [];
+      return json(res, 200, { notifications: [...taskNotifications(who, await tasks.all(), read), ...due] });
     }
     if (method === 'POST' && path === '/v1/notifications/read') {
       const body = await readBody<{ ids?: unknown }>(req).catch(() => ({ ids: [] }));
       if (Array.isArray(body.ids)) for (const n of body.ids.slice(0, 200)) readNotes.add(`${who.id}|${String(n).slice(0, 80)}`);
       return json(res, 204);
+    }
+    // ---- saved reports: private to their owner, run under the owner's grades ----
+    const reportPath = /^\/v1\/reports(?:\/(rpt_[a-z0-9]+))?$/.exec(path);
+    if (reportPath) {
+      if (!who.apps.includes('reports')) return json(res, 404, { code: 'NOT_FOUND' });
+      const id = reportPath[1];
+      if (method === 'GET' && !id) {
+        const measures = Object.entries(semantic.model.metrics).map(([name, m]) => ({ name, label: m.label, dimensions: m.dimensionsAllowed.map((d) => ({ name: d, label: semantic.model.dimensions[d]!.label })) }));
+        return json(res, 200, { items: await reports.mine(who.id), measures: measures.sort((a, b) => a.label.localeCompare(b.label)) });
+      }
+      if (method === 'POST' && !id) {
+        const body = await readBody<{ metric?: string; dimension?: string; schedule?: string }>(req).catch(() => ({}) as Record<string, string>);
+        const report = newReport(semantic, who.id, { metric: String(body.metric), dimension: body.dimension ? String(body.dimension) : undefined, schedule: body.schedule });
+        if (!report) return json(res, 400, { code: 'INVALID_INPUT' });
+        await reports.save(report);
+        return json(res, 204);
+      }
+      const report = id ? (await reports.mine(who.id)).find((r) => r.id === id) : undefined;
+      if (!report) return json(res, 404, { code: 'NOT_FOUND' });
+      if (method === 'DELETE') {
+        await reports.remove(who.id, report.id);
+        return json(res, 204);
+      }
+      if (method === 'GET') {
+        try {
+          const result = await runReport(semantic, report, who.purviewGrades);
+          await reports.save({ ...report, openedAt: new Date().toISOString() });
+          return json(res, 200, result);
+        } catch {
+          return json(res, 409, { code: 'CANNOT_RUN' });
+        }
+      }
     }
     // ---- follow-ups: proposed here or by an agent, created only on a person's approval ----
     const taskPath = /^\/v1\/tasks(?:\/(tsk_[a-z0-9]+))?$/.exec(path);

@@ -8,6 +8,7 @@ import { noticeBlock } from './answer.ts';
 import type { AuditLog } from './audit.ts';
 import type { ModelClient, Usage } from './model.ts';
 import { prescreen } from './prescreen.ts';
+import { newReport, reportRequest, type ReportStore } from './reports.ts';
 import type { RunSink } from './sink.ts';
 import { specialistFor } from './specialists.ts';
 import { FOLLOW_UP_SETS, followUpRequest, NothingToFollowUp, proposeFollowUp, type Assignee, type TaskStore } from './tasks.ts';
@@ -39,7 +40,7 @@ export class Concierge {
   private readonly memory = new Map<string, MemoryTurn[]>();
 
   constructor(
-    private readonly deps: { semantic: SemanticService; pool: Pool; model: ModelClient | null; audit: AuditLog; tenant: string; tasks?: { store: TaskStore; people: () => Assignee[] } },
+    private readonly deps: { semantic: SemanticService; pool: Pool; model: ModelClient | null; audit: AuditLog; tenant: string; tasks?: { store: TaskStore; people: () => Assignee[] }; reports?: { store: ReportStore; allowed: (userId: string) => boolean } },
   ) {}
 
   get live() {
@@ -66,6 +67,9 @@ export class Concierge {
         agent = 'DI Concierge';
         outcome = 'not_supported';
         await sink.block(noticeBlock('not_supported', 'That looked like an access key, so I dropped it and didn’t keep it.', agent, turn.runId, { detail: 'Keys are set by your DI administrator in AI settings, never in a conversation.' }));
+      } else if (this.deps.reports?.allowed(who.id) && reportRequest(this.deps.semantic, screened.text)) {
+        agent = 'Report Builder';
+        outcome = await this.saveReport(who, turn, screened.text, sink);
       } else if (this.deps.tasks && followUpRequest(screened.text)) {
         agent = 'Student Support';
         outcome = await this.followUp(who, turn, screened.text, sink);
@@ -120,6 +124,22 @@ export class Concierge {
         .catch((e: unknown) => console.error('[audit]', e));
     }
     return { outcome };
+  }
+
+  /** Saves a report asked for in words. It is private and holds no figures, so it needs no approval. */
+  private async saveReport(who: Persona, turn: Turn, text: string, sink: RunSink): Promise<string> {
+    const agent = 'Report Builder';
+    sink.routing(agent, 'Request to save a report');
+    const asked = reportRequest(this.deps.semantic, text)!;
+    const report = asked.metric ? newReport(this.deps.semantic, who.id, { metric: asked.metric, dimension: asked.dimension, schedule: asked.schedule }) : null;
+    if (!report) {
+      await sink.block(noticeBlock('uncertain', 'I couldn’t map that to a defined measure, so I haven’t saved a report. You can pick one on the Reports page.', agent, turn.runId));
+      return 'unmatched';
+    }
+    await this.deps.reports!.store.save(report);
+    const when = report.schedule === 'on_demand' ? '' : ` DI will remind you ${report.schedule}.`;
+    await sink.text(`Saved the report **${report.title}**.${when} [Open it in Reports](/reports).`, agent);
+    return 'answer';
   }
 
   /** Prepares a follow-up for approval. Code picks the students; no model is involved. */

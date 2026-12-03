@@ -2,7 +2,7 @@
 import type {
   AuditLogPage,
   AuditRunTrace,
-  ActivityEntry, FollowUpSet, FollowUpTaskView,
+  ActivityEntry, FollowUpSet, ReportList, ReportSchedule, Block, FollowUpTaskView,
   AppNotification,
   AppView,
   AppViewId,
@@ -118,6 +118,10 @@ export function createApiClient({ baseUrl, token }: ApiClientOptions) {
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? 'The follow-up could not be prepared.');
     },
     decideTask: (id: string, body: { action: 'approve' | 'reject' | 'done'; ownerId?: string; due?: string }) => send<void>('POST', `/v1/tasks/${encodeURIComponent(id)}`, body),
+    reports: () => get<ReportList>('/v1/reports'),
+    runReport: (id: string) => get<{ blocks: Block[]; years: string[]; caveats: string[] }>(`/v1/reports/${encodeURIComponent(id)}`),
+    saveReport: (body: { metric: string; dimension?: string; schedule: ReportSchedule }) => send<void>('POST', '/v1/reports', body),
+    removeReport: (id: string) => send<void>('DELETE', `/v1/reports/${encodeURIComponent(id)}`),
     /** Records a file about to leave DI. */
     exportLog: (e: { format: 'csv' | 'pdf'; title: string; page: string; rows?: number }) => send<void>('POST', '/v1/exports', e),
     /** Feedback and exports, for administrators. */

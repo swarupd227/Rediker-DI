@@ -18,6 +18,7 @@ const StudentsPage = lazy(() => import('./pages/AppViewPage.tsx').then((m) => ({
 const StudentPage = lazy(() => import('./pages/AppViewPage.tsx').then((m) => ({ default: m.StudentPage })));
 const NotFound = lazy(() => import('./pages/NotFound.tsx').then((m) => ({ default: m.NotFound })));
 const TodosPage = lazy(() => import('./pages/TodosPage.tsx').then((m) => ({ default: m.TodosPage })));
+const ReportsPage = lazy(() => import('./pages/ReportsPage.tsx').then((m) => ({ default: m.ReportsPage })));
 const AiSettingsPage = lazy(() => import('./pages/AiSettingsPage.tsx').then((m) => ({ default: m.AiSettingsPage })));
 const AuditLogPage = lazy(() => import('./pages/AuditLogPage.tsx').then((m) => ({ default: m.AuditLogPage })));
 const RunTracePage = lazy(() => import('./pages/AuditLogPage.tsx').then((m) => ({ default: m.RunTracePage })));
@@ -51,6 +52,7 @@ export const router = createBrowserRouter([
           { path: 'dq/*', element: guarded('dq', <AppViewPage app="dq" />) },
           // The audit log lists every run for AI admins; a run's trace is open to the person who asked too (the server decides).
           { path: 'todos', element: guarded('todos', <TodosPage />) },
+          { path: 'reports', element: guarded('reports', <ReportsPage />) },
           { path: 'audit', element: guarded('audit', <AuditLogPage />) },
           { path: 'audit/runs/:runId', element: page(<RunTracePage />) },
           { path: 'settings/ai', element: guarded('admin', <AiSettingsPage />) },
