@@ -1,0 +1,18 @@
+/* Printing (Save as PDF): the page's content only, at its full height. */
+@media print {
+  [data-region='topbar'],
+  [data-region='bar'],
+  nav[aria-label='Apps'],
+  aside[aria-label^='Workspace'] {
+    display: none !important;
+  }
+
+  html,
+  body,
+  :has(#canvas),
+  #canvas {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+}

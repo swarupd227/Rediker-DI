@@ -13,7 +13,6 @@ import type { ThreadState } from '@rdi/stream-client';
 import { useSession } from '../session/SessionProvider.tsx';
 import { APP_META, appLabel } from './apps.tsx';
 import { BrandMark } from './BrandMark.tsx';
-import { NotificationsButton } from './NotificationsPanel.tsx';
 import { UserMenu } from './TopBar.tsx';
 import { opensBeside } from './paneViews.ts';
 import { useUi } from './uiStore.ts';
@@ -170,7 +169,6 @@ export function NavRail() {
         {drawer ? (
           <div className={styles.foot}>
             <UserMenu />
-            <NotificationsButton />
           </div>
         ) : (
           expanded && <p className={styles.tenantFoot}>{session.tenant.name}</p>

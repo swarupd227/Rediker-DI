@@ -4,8 +4,8 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, ty
 import { useNavigate } from 'react-router';
 import { useStore } from 'zustand';
 import clsx from 'clsx';
-import { ArrowUp, AtSign, AudioLines, GraduationCap, MessageSquare, Mic, MicOff, Sparkles, Square, Table2, WifiOff } from 'lucide-react';
-import { Chip, IconButton, useAnnouncer } from '@rdi/ui';
+import { ArrowUp, AtSign, AudioLines, GraduationCap, MessageSquare, Mic, Sparkles, Square, Table2, WifiOff } from 'lucide-react';
+import { Chip, useAnnouncer } from '@rdi/ui';
 import type { ContextRef, SearchResult } from '@rdi/block-schemas';
 import { useSession } from '../session/SessionProvider.tsx';
 import { useVoice, useVoiceState } from '../voice/VoiceProvider.tsx';
@@ -461,7 +461,7 @@ export function ConversationBar({ threadId, collapsedByDefault, hero = false, dr
       </button>
     </>
   ) : (
-    <IconButton label={voice.reason ?? 'Voice is not available'} icon={<MicOff size={18} aria-hidden />} disabled />
+    null
   );
 
   if (!expanded) {

@@ -13,6 +13,7 @@ import { useSession } from '../session/SessionProvider.tsx';
 import { DiTake } from '../shell/DiTake.tsx';
 import { KpiTiles } from '../shell/KpiTiles.tsx';
 import { useUi } from '../shell/uiStore.ts';
+import { ActivityPanel } from './ActivityPanel.tsx';
 import page from './Page.module.css';
 import styles from './AuditLogPage.module.css';
 
@@ -206,6 +207,7 @@ export function AuditLogPage() {
               </div>
             )}
           </section>
+          {d.everyone && <ActivityPanel />}
         </>
       )}
     </div>

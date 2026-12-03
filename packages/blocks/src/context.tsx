@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import type { Block, BlockAction, Source } from '@rdi/block-schemas';
+import type { Block, BlockAction, Source, TableBlock } from '@rdi/block-schemas';
 
 /**
  * What blocks can ask the host to do. The host (canvas, gallery, Home) wires these to the
@@ -9,6 +9,8 @@ export interface BlockHost {
   onAction?: (block: Block, action: BlockAction) => void;
   onSourceOpen?: (block: Block, source: Source) => void;
   onCancelRun?: (runId: string) => void;
+  /** Saves a table as a file; without it no download is offered. */
+  onExport?: (block: TableBlock) => void;
   onRetry?: (block: Block) => void;
   onNoticeOption?: (block: Block, optionId: string) => void;
   /** Opens an in-app deep link (list items, text links) in the host's router. */

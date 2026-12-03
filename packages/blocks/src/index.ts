@@ -5,3 +5,4 @@ export { BlockFrame, type FrameStatus } from './frame/BlockFrame.tsx';
 export { BlockHostProvider, useBlockHost, type BlockHost } from './context.tsx';
 export { formatValue, formatAsOf, formatDay } from './format.ts';
 export { safeHref } from './text/safeHref.ts';
+export { tableCsv } from './table/csv.ts';

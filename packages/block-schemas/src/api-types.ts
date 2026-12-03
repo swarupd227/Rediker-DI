@@ -88,6 +88,22 @@ export interface SearchResult {
   link: string;
 }
 
+/** Feedback someone sent, or a file they took out of DI. */
+export interface ActivityEntry {
+  id: string;
+  at: string;
+  userId: string;
+  userName: string;
+  kind: 'feedback' | 'answer_feedback' | 'export';
+  page?: string;
+  comment?: string;
+  runId?: string;
+  rating?: 'up' | 'down';
+  format?: 'csv' | 'pdf';
+  title?: string;
+  rows?: number;
+}
+
 export type NotificationGroup = 'system' | 'agent_runs';
 
 export interface AppNotification {

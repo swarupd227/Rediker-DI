@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import type { Block, BlockAction, ContextRef } from '@rdi/block-schemas';
 import type { BlockHost } from '@rdi/blocks';
+import { tableCsv } from '@rdi/blocks';
 import { useToast } from '@rdi/ui';
 import { useSession } from '../session/SessionProvider.tsx';
 import { APP_META } from './apps.tsx';
@@ -25,6 +26,16 @@ function labelOf(block: Block, action?: BlockAction): string {
 export interface ShellHostOptions {
   /** The thread the blocks belong to; without one (Home), follow-ups start a new thread. */
   threadId?: string;
+}
+
+/** Hands the browser a CSV file. The byte-order mark makes Excel read names with accents correctly. */
+function downloadCsv(title: string, csv: string) {
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'table'}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export function useShellBlockHost({ threadId }: ShellHostOptions = {}): BlockHost {
@@ -73,6 +84,14 @@ export function useShellBlockHost({ threadId }: ShellHostOptions = {}): BlockHos
         }
       },
       onCancelRun: (runId) => void api.cancelRun(runId),
+      // The file is written only once the export is on record.
+      onExport: (block) => {
+        const title = block.title ?? 'Table';
+        void api.exportLog({ format: 'csv', title, page: window.location.pathname, rows: block.data.rows?.length ?? 0 }).then(
+          () => downloadCsv(title, tableCsv(block)),
+          () => toast.show('The export could not be recorded, so nothing was saved. Try again.'),
+        );
+      },
       onRetry: (block) => void ask('Try that again', [{ type: 'block', ref: block.id, label: block.title ?? 'previous answer' }]),
       onNoticeOption: (block, optionId) => {
         const option = block.type === 'notice' ? block.data.options?.find((o) => o.id === optionId) : undefined;

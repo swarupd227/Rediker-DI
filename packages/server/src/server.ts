@@ -10,6 +10,7 @@ import type { AppId, AuditLogPage, AuditRunTrace, ClientMessage, HomeBriefing, S
 import { AiConnection, AuditLog, Concierge, k12Home, k12View, searchStudents, student360, StudentNotFound, type K12ViewId, type RunSink } from '@rdi/agents';
 import type { SemanticService } from '@rdi/semantic';
 import type { Pool } from '@rdi/warehouse';
+import { ActivityLog, readActivity } from './activity.ts';
 import { fileSender, sendBody } from './compress.ts';
 import { demoGate } from './gate.ts';
 import { DEFAULT_PERSONA, isPersona, PERSONAS, type PersonaDef } from './personas.ts';
@@ -35,6 +36,8 @@ export interface ServerDeps {
   staticDir?: string;
   /** Where conversations are kept; without it they live in memory only. */
   threadStore?: ThreadStore;
+  /** Where feedback and exports are kept; without it they live in memory only. */
+  activity?: ActivityLog;
   /** A shared demo access code; without it there is no gate (local development). */
   accessCode?: string;
   /** Signs the access-code cookie. */
@@ -49,6 +52,7 @@ const VIEW_APP: Record<K12ViewId, AppId> = { students: 'students', attendance: '
 export async function startServer(deps: ServerDeps) {
   const { port, semantic, pool, concierge } = deps;
   const store = deps.threadStore;
+  const activity = deps.activity ?? new ActivityLog();
   const threads: Map<string, Thread> = store ? await store.loadAll() : new Map();
   const gate = demoGate(deps.accessCode, deps.secret ?? 'rediker-di-local');
   const sockets = new Map<WebSocket, { persona: string; subs: Set<string> }>();
@@ -271,9 +275,15 @@ export async function startServer(deps: ServerDeps) {
     }
     if (method === 'GET' && path === '/v1/notifications') return json(res, 200, { notifications: [] });
     if (method === 'POST' && path === '/v1/notifications/read') return json(res, 204);
-    if (method === 'POST' && (path === '/v1/feedback' || path === '/v1/feedback/general')) {
-      await readBody(req);
+    if (method === 'POST' && (path === '/v1/feedback' || path === '/v1/feedback/general' || path === '/v1/exports')) {
+      const entry = readActivity(path, await readBody<Record<string, unknown>>(req).catch(() => ({})));
+      if (!entry) return json(res, 400, { code: 'INVALID_INPUT' });
+      await activity.add({ ...entry, userId: who.id, userName: who.name });
       return json(res, 204);
+    }
+    if (method === 'GET' && path === '/v1/activity') {
+      if (!who.apps.includes('audit')) return json(res, 404, { code: 'NOT_FOUND' });
+      return json(res, 200, { items: await activity.recent(100) });
     }
     // ---- Agent Audit Log: everyone's runs for those with the audit app, otherwise their own ----
     if (method === 'GET' && path === '/v1/audit/runs') {

@@ -127,3 +127,28 @@
 .fixed > .loading {
   height: 100%;
 }
+
+.export {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.print {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-caption-size);
+}
+
+.print th,
+.print td {
+  border-bottom: 1px solid currentcolor;
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+}
+
+@media print {
+  .tools,
+  .export {
+    display: none;
+  }
+}

@@ -1,6 +1,7 @@
 // Table block (FE-GEN-004): the client builds the grid from the declared columns only; the server
 // never sends grid options. Lazy-loaded so AG Grid stays out of the shell's initial bundle.
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type React from 'react';
 import type { TableBlock } from '@rdi/block-schemas';
 import { Button, TextInput } from '@rdi/ui';
@@ -92,6 +93,22 @@ function Stacked({ columns, rows, label, nav, onNavigate }: { columns: Column[];
   );
 }
 
+/** True while the browser prints: the grid draws only the rows on screen, so print a plain table. */
+function usePrinting() {
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const before = () => flushSync(() => setPrinting(true));
+    const after = () => setPrinting(false);
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, []);
+  return printing;
+}
+
 export default function TableView({ block }: { block: TableBlock }) {
   const { columns, rows: raw = [], sort, rowActions, tableActions } = block.data;
   const [query, setQuery] = useState('');
@@ -104,6 +121,7 @@ export default function TableView({ block }: { block: TableBlock }) {
     [rowActions, host.onNavigate],
   );
   const phone = usePhone();
+  const printing = usePrinting();
   const autoHeight = rows.length <= MAX_AUTO_HEIGHT_ROWS;
   const visible = columns.filter((c) => !c.hidden);
   const stacked = phone && visible.length >= 3 && rows.length <= STACK_MAX_ROWS;
@@ -127,13 +145,41 @@ export default function TableView({ block }: { block: TableBlock }) {
           <TextInput label={`Search ${name}`} hideLabel type="search" placeholder={`Search ${name}`} value={query} onChange={(e) => setQuery(e.target.value)} className={styles.search} />
         </div>
       )}
-      {stacked ? (
+      {printing ? (
+        <table className={styles.print}>
+          <thead>
+            <tr>
+              {visible.map((c) => (
+                <th key={c.field} scope="col">
+                  {c.headerName}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {found.map((r, i) => (
+              <tr key={i}>
+                {visible.map((c) => (
+                  <td key={c.field}>{cell(c, (r as Record<string, unknown>)[c.field])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : stacked ? (
         <Stacked columns={visible} rows={found} label={block.title ?? 'Table'} nav={nav ? (rowActions ?? []) : []} onNavigate={host.onNavigate} />
       ) : (
         <div className={autoHeight ? undefined : styles.fixed}>
           <Suspense fallback={<div className={styles.loading} style={autoHeight ? { height: HEADER_PX + Math.max(rows.length, 1) * ROW_PX } : undefined} role="status" aria-label={`Loading ${name}`} />}>
             <DataGrid columns={columns} rows={rows} nav={nav} sort={sort} layout={autoHeight ? 'auto' : 'fill'} quickFilter={query.trim() || undefined} ariaLabel={block.title ?? 'Table'} />
           </Suspense>
+        </div>
+      )}
+      {host.onExport && raw.length > 0 && (
+        <div className={styles.export}>
+          <Button size="sm" variant="ghost" onClick={() => host.onExport!(block)}>
+            {block.data.rowCount > raw.length ? `Download CSV (first ${raw.length.toLocaleString()} rows)` : 'Download CSV'}
+          </Button>
         </div>
       )}
       {block.data.rowCount > rows.length && (

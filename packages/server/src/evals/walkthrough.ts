@@ -104,6 +104,10 @@ for (const [id, persona] of Object.entries(PERSONAS)) {
     expect(!items.everyone && items.items.every((x) => x.user.id === persona.id), `${id}: sees other people's audit runs`);
   }
 
+  // Feedback and exports are for administrators.
+  const activity = await get('/v1/activity');
+  expect(persona.apps.includes('audit') ? activity.status === 200 : activity.status === 404, `${id}: activity ${activity.status}`);
+
   // Student search and Student 360 stay inside the person's grades.
   const found = ((await get('/v1/search?q=Pra&kind=student')).body as { results: SearchResult[] } | null)?.results.filter((x) => x.link.startsWith('/students/')) ?? [];
   if (!persona.apps.includes('students')) expect(!found.length, `${id}: search returned students`);

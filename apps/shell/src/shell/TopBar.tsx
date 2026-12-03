@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, KeyRound, LogO
 import * as Popover from '@radix-ui/react-popover';
 import { IconButton, SegmentedControl, usePreferences, type Density, type ThemePreference } from '@rdi/ui';
 import { useSession } from '../session/SessionProvider.tsx';
-import { NotificationsButton } from './NotificationsPanel.tsx';
+import { SavePdfButton } from './SavePdf.tsx';
 import { FeedbackButton } from './FeedbackButton.tsx';
 import { APP_META, appLabel as labelFor } from './apps.tsx';
 import { BrandMark } from './BrandMark.tsx';
@@ -46,7 +46,7 @@ export function TopBar({ threadId }: { threadId?: string }) {
       <div className={styles.tools}>
         <IconButton label="Search" icon={<Search size={18} aria-hidden />} onClick={() => setPalette(true)} aria-keyshortcuts="Control+K Meta+K" />
         <FeedbackButton />
-        <NotificationsButton />
+        <SavePdfButton />
         <UserMenu />
       </div>
     </header>
@@ -126,7 +126,7 @@ export function DeskBar({ threadId }: { threadId?: string }) {
           <kbd className={styles.kbd}>Ctrl K</kbd>
         </button>
         <FeedbackButton />
-        <NotificationsButton />
+        <SavePdfButton />
         <UserMenu withName />
       </div>
     </header>

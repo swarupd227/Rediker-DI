@@ -10,7 +10,7 @@
 # Request bodies carry secrets, so they are written to a temp file, sent, and deleted at once.
 #   pwsh deploy/azure/deploy.ps1 -Step logs -Name rediker-di-seed   # console log of the job or app (lags a few minutes)
 #   pwsh deploy/azure/deploy.ps1 -Step release # Azure builds the pushed commit from GitHub and the app is updated (the usual update)
-param([Parameter(Mandatory)][ValidateSet('env', 'seed', 'app', 'release', 'status', 'logs')][string]$Step, [string]$Name)
+param([Parameter(Mandatory)][ValidateSet('env', 'seed', 'migrate', 'app', 'release', 'status', 'logs')][string]$Step, [string]$Name)
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $E = @{}
@@ -107,6 +107,50 @@ switch ($Step) {
     if ($s -ne 'Succeeded') { throw "Seed ended $s; see the job's console log in Log Analytics (ContainerAppConsoleLogs_CL)." }
     Write-Host 'Seed succeeded.'
   }
+  'migrate' {
+    $jobUrl = "$base/Microsoft.App/jobs/$($E.JOB)"
+    $body = @{
+      location   = $E.LOCATION
+      properties = @{
+        environmentId = "/subscriptions/$subId/resourceGroups/$($E.RG)/providers/Microsoft.App/managedEnvironments/$($E.ENVIRONMENT)"
+        configuration = @{
+          triggerType         = 'Manual'
+          replicaTimeout      = 600
+          replicaRetryLimit   = 0
+          manualTriggerConfig = @{ parallelism = 1; replicaCompletionCount = 1 }
+          secrets             = @(
+            @{ name = 'acr-password'; value = (Get-AcrPassword) },
+            @{ name = 'root-url'; value = "mysql://$($E.DB_ADMIN_USER):$($E.DB_ADMIN_PASSWORD)@$dbHost`:3306" },
+            @{ name = 'app-password'; value = $E.DB_APP_PASSWORD }
+          )
+          registries          = @(@{ server = $acrServer; username = $E.ACR; passwordSecretRef = 'acr-password' })
+        }
+        template      = @{
+          containers = @(@{
+              name      = 'seed'
+              image     = "$acrServer/rediker-di:$($E.TAG)"
+              command   = @('npx', 'tsx', 'packages/warehouse/src/load.ts', '--app-only')
+              env       = @(
+                @{ name = 'DI_DB_ROOT_URL'; secretRef = 'root-url' },
+                @{ name = 'DI_DB_APP_PASSWORD'; secretRef = 'app-password' },
+                @{ name = 'DI_DB_SSL'; value = '1' }
+              )
+              resources = @{ cpu = 0.5; memory = '1Gi' }
+            })
+        }
+      }
+    }
+    Invoke-Arm PUT "$jobUrl`?$api" $body | Out-Null
+    Wait-Provisioned $jobUrl 'Migration job'
+    $exec = (Invoke-Arm POST "$jobUrl/start?$api" @{}).name
+    foreach ($i in 1..60) {
+      Start-Sleep 10
+      $s = (Invoke-Arm GET "$jobUrl/executions/$exec`?$api").properties.status
+      if ($s -in 'Succeeded', 'Failed', 'Stopped', 'Degraded') { break }
+    }
+    Write-Host "app schema update: $s"
+    if ($s -ne 'Succeeded') { throw "The app schema update ended $s" }
+  }
   'app' {
     $appUrl = "$base/Microsoft.App/containerApps/$($E.APP)"
     $body = @{
@@ -170,6 +214,10 @@ switch ($Step) {
       if ($status -eq 'Succeeded') { break }
     }
     if ($status -ne 'Succeeded') { throw 'The image build failed.' }
+    # New app tables are created before the app that uses them starts: the job runs the new app image
+    # with --app-only, which touches the app schema and never the warehouse or the snapshot.
+    pwsh -NoProfile -File $PSCommandPath -Step migrate
+    if ($LASTEXITCODE -ne 0) { throw 'The app schema update failed; the running app is unchanged.' }
     foreach ($i in 1..3) {
       pwsh -NoProfile -File $PSCommandPath -Step app
       if ($LASTEXITCODE -eq 0) {

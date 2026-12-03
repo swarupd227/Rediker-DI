@@ -2,6 +2,7 @@
 import type {
   AuditLogPage,
   AuditRunTrace,
+  ActivityEntry,
   AppNotification,
   AppView,
   AppViewId,
@@ -110,6 +111,10 @@ export function createApiClient({ baseUrl, token }: ApiClientOptions) {
     feedback: (f: { runId: string; rating: 'up' | 'down'; comment?: string }) => send<void>('POST', '/v1/feedback', f),
     /** Feedback about DI or a page, from the header's Feedback button. */
     generalFeedback: (f: { comment: string; page: string }) => send<void>('POST', '/v1/feedback/general', f),
+    /** Records a file about to leave DI. */
+    exportLog: (e: { format: 'csv' | 'pdf'; title: string; page: string; rows?: number }) => send<void>('POST', '/v1/exports', e),
+    /** Feedback and exports, for administrators. */
+    activity: () => get<{ items: ActivityEntry[] }>('/v1/activity').then((r) => r.items),
   };
 }
 

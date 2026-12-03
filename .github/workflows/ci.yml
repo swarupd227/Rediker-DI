@@ -1,0 +1,25 @@
+# Checks on every push: types, lint, tests and both builds. No school data is available here (it never
+# goes to GitHub), so the question set and the page walkthrough run where the warehouse is, not in CI.
+name: checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node packages/tokens/scripts/build.mjs --check
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm run build:server
