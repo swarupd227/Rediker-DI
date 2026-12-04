@@ -16,6 +16,8 @@ import { demoGate } from './gate.ts';
 import { DEFAULT_PERSONA, isPersona, PERSONAS, type PersonaDef } from './personas.ts';
 import { reportNotifications, Reports } from './reports.ts';
 import { assignees, decide, forPerson, maySee, taskNotifications, Tasks, type TaskAction } from './tasks.ts';
+import { VoiceGateway } from '@rdi/voice';
+import { spoken } from './speech.ts';
 import type { ThreadStore } from './threads.ts';
 
 type Emit = Omit<StreamEvent, 'threadId' | 'seq' | 'ts'> & Record<string, unknown>;
@@ -43,6 +45,8 @@ export interface ServerDeps {
   /** Follow-ups; the same store the Concierge proposes into. */
   tasks?: Tasks;
   reports?: Reports;
+  /** Speech in and out; without a provider the microphone is hidden. */
+  voice?: VoiceGateway;
   /** A shared demo access code; without it there is no gate (local development). */
   accessCode?: string;
   /** Signs the access-code cookie. */
@@ -60,6 +64,9 @@ export async function startServer(deps: ServerDeps) {
   const activity = deps.activity ?? new ActivityLog();
   const tasks = deps.tasks ?? new Tasks();
   const readNotes = new Set<string>();
+  const voice = deps.voice ?? new VoiceGateway({ provider: null });
+  // The school's own words, to bias recognition. Never student names.
+  const vocabulary = [...Object.values(semantic.model.metrics).map((m) => m.label), ...['attendance_code', 'infraction', 'department'].flatMap((d) => semantic.dimensionValues[d] ?? [])];
   const reports = deps.reports ?? new Reports();
   const threads: Map<string, Thread> = store ? await store.loadAll() : new Map();
   const gate = demoGate(deps.accessCode, deps.secret ?? 'rediker-di-local');
@@ -154,12 +161,17 @@ export async function startServer(deps: ServerDeps) {
     const abort = new AbortController();
     runs.set(runId, { threadId, abort, done: false });
     emit(threadId, { type: 'run.started', runId, agents: ['DI Concierge'] } as Emit);
+    // A spoken request's answer is also spoken, to the person who asked.
+    const plain = sinkFor(threadId, runId, abort.signal);
+    const aloud = body.inputChannel === 'voice' ? spoken(plain, voice, threadId, who.id) : null;
     try {
-      await concierge.run(who, { threadId, runId, text: body.input.text, contextLabels: (body.context ?? []).map((c) => c.label) }, sinkFor(threadId, runId, abort.signal));
+      await concierge.run(who, { threadId, runId, text: body.input.text, contextLabels: (body.context ?? []).map((c) => c.label) }, aloud?.sink ?? plain);
+      aloud?.done();
       if (abort.signal.aborted) return;
       runs.get(runId)!.done = true;
       emit(threadId, { type: 'run.completed', runId } as Emit);
     } catch (err) {
+      aloud?.done();
       if (abort.signal.aborted) return;
       runs.get(runId)!.done = true;
       console.error(`[run ${runId}]`, err);
@@ -175,7 +187,7 @@ export async function startServer(deps: ServerDeps) {
       apps: p.apps,
       permissions: { queryBrowser: p.canViewSql },
       flags: { handsFree: false },
-      voice: { available: false, reason: 'Voice is not set up for this demo.', speakByDefault: false },
+      voice: { ...voice.status(), speakByDefault: true },
       build: { state: 'completed', asOf: `${semantic.build.completedAt}+00:00`, buildId: semantic.build.buildId },
       timeouts: { idleMinutes: 240, absoluteHours: 12 },
       personas: Object.entries(PERSONAS).map(([k, v]) => ({ id: k, label: `${v.name} · ${v.label}` })),
@@ -519,11 +531,12 @@ export async function startServer(deps: ServerDeps) {
       socket.destroy();
       return;
     }
-    if (url.pathname !== '/v1/stream' || !owner || !tickets.delete(ticket)) {
+    if ((url.pathname !== '/v1/stream' && url.pathname !== '/v1/voice') || !owner || !tickets.delete(ticket)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
     }
+    if (url.pathname === '/v1/voice') return voice.handleUpgrade(req, socket, head, { vocabulary, owner: PERSONAS[owner]!.id });
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.set(ws, { persona: owner, subs: new Set() });
       ws.on('message', (raw) => onMessage(ws, raw));
@@ -569,6 +582,7 @@ export async function startServer(deps: ServerDeps) {
         for (const r of runs.values()) r.abort.abort();
         for (const ws of sockets.keys()) ws.terminate();
         wss.close();
+        voice.close();
         server.close(() => void (store?.flush() ?? Promise.resolve()).then(() => done()));
       }),
   };

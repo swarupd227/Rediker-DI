@@ -16,6 +16,7 @@
     "@rdi/agents": "0.1.0",
     "@rdi/block-schemas": "0.1.0",
     "@rdi/semantic": "0.1.0",
+    "@rdi/voice": "0.1.0",
     "@rdi/warehouse": "0.1.0",
     "ws": "^8.22.0"
   },

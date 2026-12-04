@@ -21,6 +21,8 @@ interface Utterance {
 
 interface Connection {
   ws: WebSocket;
+  /** Who opened the socket: answers are spoken only to the person who asked. */
+  owner: string;
   vocabulary: string[];
   language: string;
   subs: Map<string, { enabled: boolean; rate: number }>;
@@ -61,17 +63,17 @@ export class VoiceGateway {
   }
 
   /** Call after the caller has validated the one-time ticket. */
-  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, ctx: { vocabulary: string[] }) {
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.attach(ws, ctx.vocabulary));
+  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, ctx: { vocabulary: string[]; owner: string }) {
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.attach(ws, ctx.vocabulary, ctx.owner));
   }
 
   /** Speaks to every socket following the thread with speech on (voice-initiated answers). */
-  speak(threadId: string, text: string) {
+  speak(threadId: string, text: string, owner: string) {
     if (!this.opts.provider || !text.trim()) return 0;
     let n = 0;
     for (const c of this.connections) {
       const sub = c.subs.get(threadId);
-      if (!sub?.enabled) continue;
+      if (!sub?.enabled || c.owner !== owner) continue;
       this.enqueue(c, { id: nextId(), text });
       n++;
     }
@@ -91,8 +93,8 @@ export class VoiceGateway {
     if (c.ws.readyState === c.ws.OPEN) c.ws.send(JSON.stringify(m));
   }
 
-  private attach(ws: WebSocket, vocabulary: string[]) {
-    const c: Connection = { ws, vocabulary, language: this.opts.language ?? 'en-US', subs: new Map(), rec: null, queue: [], playing: null, loudFrames: 0, warnedNoise: false };
+  private attach(ws: WebSocket, vocabulary: string[], owner: string) {
+    const c: Connection = { ws, owner, vocabulary, language: this.opts.language ?? 'en-US', subs: new Map(), rec: null, queue: [], playing: null, loudFrames: 0, warnedNoise: false };
     this.connections.add(c);
     ws.on('message', (data: RawData, isBinary: boolean) => {
       if (isBinary) return this.onAudio(c, data as Buffer);

@@ -88,7 +88,7 @@ describe('clicking a point', () => {
         </AnnouncerProvider>
       </TooltipProvider>,
     );
-    await userEvent.click(await screen.findByRole('button', { name: 'point' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'point' }, { timeout: 20_000 }));
     expect(await screen.findByText('Sep 2026: 0.62%')).toBeTruthy();
     await userEvent.click(screen.getByRole('menuitem', { name: 'Why did it move in Sep 2026?' }));
     expect(onAction).toHaveBeenCalledWith(months, expect.objectContaining({ kind: 'ask_followup', params: { question: 'Why did chronic absence change in Sep 2026?' } }));

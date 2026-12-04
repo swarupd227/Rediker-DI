@@ -153,6 +153,15 @@ switch ($Step) {
   }
   'app' {
     $appUrl = "$base/Microsoft.App/containerApps/$($E.APP)"
+    # Voice: SPEECH names an Azure AI Speech resource in the same resource group. Its key is read at
+    # deploy time and kept only as a secret of the app.
+    $speechSecrets = @(); $speechEnv = @()
+    if ($E.SPEECH) {
+      $speechKey = az cognitiveservices account keys list --name $E.SPEECH --resource-group $E.RG --subscription $sub --query key1 -o tsv
+      if (-not $speechKey) { throw "Could not read the key of the speech resource $($E.SPEECH)" }
+      $speechSecrets = @(@{ name = 'speech-key'; value = $speechKey })
+      $speechEnv = @(@{ name = 'DI_AZURE_SPEECH_KEY'; secretRef = 'speech-key' }, @{ name = 'DI_AZURE_SPEECH_REGION'; value = $E.LOCATION })
+    }
     $body = @{
       location   = $E.LOCATION
       properties = @{
@@ -165,7 +174,7 @@ switch ($Step) {
             @{ name = 'app-password'; value = $E.DB_APP_PASSWORD },
             @{ name = 'secret-key'; value = $E.SECRET_KEY },
             @{ name = 'access-code'; value = $E.ACCESS_CODE }
-          )
+          ) + $speechSecrets
           registries = @(@{ server = $acrServer; username = $E.ACR; passwordSecretRef = 'acr-password' })
         }
         template             = @{
@@ -179,7 +188,7 @@ switch ($Step) {
                 @{ name = 'DI_DB_APP_PASSWORD'; secretRef = 'app-password' },
                 @{ name = 'DI_SECRET_KEY'; secretRef = 'secret-key' },
                 @{ name = 'DI_DEMO_ACCESS_CODE'; secretRef = 'access-code' }
-              )
+              ) + $speechEnv
               resources = @{ cpu = 1; memory = '2Gi' }
               probes    = @(@{ type = 'Startup'; httpGet = @{ path = '/healthz'; port = 8788 }; initialDelaySeconds = 3; periodSeconds = 5; failureThreshold = 36 })
             })
