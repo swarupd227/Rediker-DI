@@ -31,13 +31,38 @@ export function newReport(semantic: SemanticService, ownerId: string, req: { met
   };
 }
 
+/** The pre-built reports: everyone with Reports sees them, run under their own grades, and nobody can remove them. */
+const STANDARD = [
+  ['enrolment', 'enrolled_students', 'grade_level'],
+  ['attendance', 'attendance_rate', 'grade_level'],
+  ['absence', 'days_absent', 'attendance_code'],
+  ['incidents', 'incidents', 'infraction'],
+  ['suspensions', 'suspensions', 'grade_level'],
+  ['emergency', 'students_without_emergency_contact', 'grade_level'],
+] as const;
+
+export function standardReports(semantic: SemanticService): SavedReport[] {
+  return STANDARD.flatMap(([key, metric, dimension]) => {
+    const report = newReport(semantic, 'standard', { metric, dimension }, new Date(0));
+    return report ? [{ ...report, id: `rpt_std${key}` }] : [];
+  });
+}
+
+/** With more named categories than this a chart can't tell its bars apart, above all on a phone: the report is the table alone. */
+const CHART_MAX = 8;
+
 export async function runReport(semantic: SemanticService, report: SavedReport, purviewGrades?: string[]): Promise<{ blocks: Block[]; years: string[]; caveats: string[] }> {
   const r = await semantic.query({ metrics: [report.metric], dimensions: report.dimension ? [report.dimension] : [] }, { purviewGrades, canViewSql: false });
-  const results = new Map([['r1', r]]);
+  const overTime = report.dimension === 'school_year' || report.dimension === 'month';
+  // Grades are short labels in their own order, so they keep the chart.
+  const tableOnly = !!report.dimension && !overTime && report.dimension !== 'grade_level' && r.rows.length > CHART_MAX;
+  // A long list reads highest first; years, months and short lists keep their own order.
+  const shown = tableOnly ? { ...r, rows: [...r.rows].sort((a, b) => Number(b[report.metric] ?? -Infinity) - Number(a[report.metric] ?? -Infinity)) } : r;
+  const results = new Map([['r1', shown]]);
   const build = (spec: Parameters<typeof buildBlock>[0]) => buildBlock(spec, results, new Map(), 'Report Builder', report.id);
   const blocks = report.dimension
     ? [
-        build({ type: 'chart', result: 'r1', chart: report.dimension === 'school_year' || report.dimension === 'month' ? 'line' : 'bar', x: report.dimension, title: report.title }),
+        ...(tableOnly ? [] : [build({ type: 'chart', result: 'r1', chart: overTime ? 'line' : 'bar', x: report.dimension, title: report.title })]),
         build({ type: 'table', result: 'r1', title: report.title }),
       ]
     : [build({ type: 'kpi', result: 'r1', metric: report.metric, where: {}, title: report.title })];

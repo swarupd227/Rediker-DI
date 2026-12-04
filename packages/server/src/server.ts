@@ -7,7 +7,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { AppId, AuditLogPage, AuditRunTrace, ClientMessage, HomeBriefing, SearchResult, SendMessageRequest, Session, StreamEvent, StreamingEnvelope, ThreadSummary } from '@rdi/block-schemas';
-import { AiConnection, AuditLog, Concierge, FOLLOW_UP_SETS, k12Home, k12View, newReport, NothingToFollowUp, proposeFollowUp, runReport, searchStudents, student360, StudentNotFound, type K12ViewId, type RunSink } from '@rdi/agents';
+import { AiConnection, AuditLog, Concierge, FOLLOW_UP_SETS, k12Home, k12View, newReport, standardReports, NothingToFollowUp, proposeFollowUp, runReport, searchStudents, student360, StudentNotFound, type K12ViewId, type RunSink } from '@rdi/agents';
 import type { SemanticService } from '@rdi/semantic';
 import type { Pool } from '@rdi/warehouse';
 import { ActivityLog, readActivity } from './activity.ts';
@@ -313,7 +313,7 @@ export async function startServer(deps: ServerDeps) {
       const id = reportPath[1];
       if (method === 'GET' && !id) {
         const measures = Object.entries(semantic.model.metrics).map(([name, m]) => ({ name, label: m.label, dimensions: m.dimensionsAllowed.map((d) => ({ name: d, label: semantic.model.dimensions[d]!.label })) }));
-        return json(res, 200, { items: await reports.mine(who.id), measures: measures.sort((a, b) => a.label.localeCompare(b.label)) });
+        return json(res, 200, { items: await reports.mine(who.id), standard: standardReports(semantic), measures: measures.sort((a, b) => a.label.localeCompare(b.label)) });
       }
       if (method === 'POST' && !id) {
         const body = await readBody<{ metric?: string; dimension?: string; schedule?: string }>(req).catch(() => ({}) as Record<string, string>);
@@ -322,16 +322,17 @@ export async function startServer(deps: ServerDeps) {
         await reports.save(report);
         return json(res, 204);
       }
-      const report = id ? (await reports.mine(who.id)).find((r) => r.id === id) : undefined;
+      const standard = id ? standardReports(semantic).find((r) => r.id === id) : undefined;
+      const report = standard ?? (id ? (await reports.mine(who.id)).find((r) => r.id === id) : undefined);
       if (!report) return json(res, 404, { code: 'NOT_FOUND' });
-      if (method === 'DELETE') {
+      if (method === 'DELETE' && !standard) {
         await reports.remove(who.id, report.id);
         return json(res, 204);
       }
       if (method === 'GET') {
         try {
           const result = await runReport(semantic, report, who.purviewGrades);
-          await reports.save({ ...report, openedAt: new Date().toISOString() });
+          if (!standard) await reports.save({ ...report, openedAt: new Date().toISOString() });
           return json(res, 200, result);
         } catch {
           return json(res, 409, { code: 'CANNOT_RUN' });

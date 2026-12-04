@@ -2,7 +2,7 @@
 // block on it passes the browser's own validation, pages they may not open are refused, grade limits
 // hold, and every page's headline is printed to be read.
 // Usage: RDI_ACCESS_CODE=... npx tsx src/evals/walkthrough.ts --base=https://<app> [--out=file.json]
-import { validateBlock, type AppView, type DataDictionary, type HomeBriefing, type SearchResult, type Session } from '@rdi/block-schemas';
+import { validateBlock, type AppView, type DataDictionary, type HomeBriefing, type ReportList, type SearchResult, type Session } from '@rdi/block-schemas';
 import { writeFileSync } from 'node:fs';
 import { PERSONAS } from '../personas.ts';
 
@@ -118,6 +118,12 @@ for (const [id, persona] of Object.entries(PERSONAS)) {
 
   const rep = await get('/v1/reports');
   expect(persona.apps.includes('reports') ? rep.status === 200 : rep.status === 404, `${id}: reports ${rep.status}`);
+  // Every standard report runs for everyone who has Reports, and its blocks display.
+  for (const s of (rep.body as ReportList | null)?.standard ?? []) {
+    const run = await get(`/v1/reports/${s.id}`);
+    expect(run.status === 200, `${id}: standard report "${s.title}" returned ${run.status}`);
+    if (run.body) renders((run.body as { blocks: unknown[] }).blocks.map((b) => ({ ...(b as object), status: 'complete' })), `${id}: ${s.title}`);
+  }
 
   // The dictionary lists every measure with the tables it comes from.
   const dict = await get('/v1/dictionary');

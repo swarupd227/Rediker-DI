@@ -155,6 +155,8 @@ export interface SavedReport {
 
 export interface ReportList {
   items: SavedReport[];
+  /** Pre-built, the same for everyone; they can be opened but not removed. */
+  standard: SavedReport[];
   measures: { name: string; label: string; dimensions: { name: string; label: string }[] }[];
 }
 

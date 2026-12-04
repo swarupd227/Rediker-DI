@@ -1,0 +1,45 @@
+/* Section headings sit well under the page title. */
+.section {
+  margin-top: var(--space-6);
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
+  font-weight: var(--weight-semibold);
+}
+
+/* The standard reports: one compact row each, the open one expanding beneath its row. */
+.list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+}
+
+.item + .item {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+}
+
+.title {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--weight-medium);
+}
+
+.result {
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+/* The year and caveat line stands clear of the card under it. */
+.about {
+  margin-bottom: var(--space-3);
+}
