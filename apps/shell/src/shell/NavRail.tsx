@@ -144,8 +144,9 @@ export function NavRail() {
                 {g.label && expanded && <h2 className={styles.groupTitle}>{g.label}</h2>}
                 <ul className={styles.list}>{g.apps.map(item)}</ul>
               </section>
-              {/* Recent tasks sit right under the workspace, so work in progress stays in view. */}
-              {gi === 0 && expanded && (
+              {/* Recent tasks sit right under the workspace, so work in progress stays in view. In the phone
+                  menu they come last: above the modules they pushed those off the screen. */}
+              {gi === (drawer ? grouped.length - 1 : 0) && expanded && (
                 <section className={styles.tasks} aria-label="Your tasks">
                   <h2 className={styles.groupTitle}>Recent tasks</h2>
                   {tasks.length === 0 ? (

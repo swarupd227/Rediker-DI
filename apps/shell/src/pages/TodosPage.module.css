@@ -15,3 +15,9 @@
   gap: var(--space-3);
   padding: var(--space-4);
 }
+
+.card summary {
+  min-height: var(--target-min);
+  padding-block: var(--space-3);
+  cursor: pointer;
+}

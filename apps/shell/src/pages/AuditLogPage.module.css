@@ -59,7 +59,8 @@
   line-height: var(--type-caption-line);
 }
 
-.select select {
+.select select,
+.select input {
   min-width: 160px;
   min-height: var(--density-control-height);
   padding: 0 var(--space-3);

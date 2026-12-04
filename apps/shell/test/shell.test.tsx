@@ -105,6 +105,9 @@ describe('navigation rail (FE-EXP-003)', () => {
     renderShell(<NavRail />, makeSession(), '/c/thr_1');
     expect(screen.queryByRole('navigation', { name: 'Apps' })).toBeNull();
     act(() => useUi.getState().setMobileNav(true));
+    // In the phone menu every app comes before the recent tasks.
+    const tasksRegion = screen.getByRole('region', { name: 'Your tasks' });
+    expect(screen.getByRole('link', { name: 'Attendance' }).compareDocumentPosition(tasksRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(screen.getByRole('link', { name: 'Attendance' }));
     expect(useUi.getState().workspace).toMatchObject({ kind: 'page', path: '/attendance', label: 'Attendance' });
     expect(useUi.getState().mobileNavOpen).toBe(false);

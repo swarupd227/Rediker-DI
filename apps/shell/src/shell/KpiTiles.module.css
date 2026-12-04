@@ -133,3 +133,11 @@
   line-height: var(--type-caption-line);
   font-weight: var(--weight-medium);
 }
+
+/* A phone tile is too narrow for the figure and the hint side by side: the hint takes its own line. */
+@media (width < 768px) {
+  .askHint {
+    position: static;
+    justify-self: start;
+  }
+}
