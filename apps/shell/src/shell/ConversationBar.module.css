@@ -13,6 +13,8 @@
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-lg);
   background: var(--color-bg-surface);
+  /* Its own text colour: on Home the box sits in the brand band, whose text is white. */
+  color: var(--color-text-primary);
   box-shadow: var(--elevation-2);
   transition: border-color var(--motion-duration-micro) var(--motion-easing-standard);
 }

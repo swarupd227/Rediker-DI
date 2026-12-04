@@ -247,6 +247,12 @@
   text-align: center;
 }
 
+/* Centring would shrink the ask box to its content: it takes the column's width, text from the left. */
+.empty > [data-region='bar'] {
+  width: min(100%, 760px);
+  text-align: left;
+}
+
 @media (width < 768px) {
   .empty {
     grid-template-columns: minmax(0, 1fr);
