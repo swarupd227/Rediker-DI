@@ -86,7 +86,7 @@ for (const c of cases) {
     const trace = (await (await request(`/v1/audit/runs/${r.runId}`, { headers })).json()) as AuditRunTrace;
     const narrative = [...r.seen.text.values()].join(' ').trim();
     const blocks = [...r.seen.blocks.values()].filter((b) => b.type !== 'plan_steps' && b.type !== 'text');
-    const problems = problemsWith(c, { outcome: trace.outcome, toolCalls: trace.toolCalls ?? [], shown: [narrative, ...blocks.map((b) => JSON.stringify(b))].join(' '), narrative, removed: trace.numericRemovals ?? [] });
+    const problems = problemsWith(c, { outcome: trace.outcome, toolCalls: trace.toolCalls ?? [], shown: [narrative, ...blocks.map((b) => JSON.stringify(b))].join(' '), narrative, removed: trace.numericRemovals ?? [], agent: trace.route?.agent });
     if (r.failed) problems.push(`run failed: ${trace.error ?? r.failed}`);
     for (const b of blocks) {
       // As the web app receives it once complete.
@@ -96,7 +96,7 @@ for (const c of cases) {
     if (!problems.length) pass++;
     cost += trace.costUsd ?? 0;
     const notice = blocks.filter((b) => b.type === 'notice').map((b) => `${String(b.data.message)} ${String(b.data.detail ?? '')}`).join(' ');
-    results.push({ id: c.id, persona: c.persona, question: c.question, outcome: trace.outcome, mode: trace.route?.mode, problems, narrative, notice, blocks: blocks.map((b) => b.type), tools: (trace.toolCalls ?? []).map((t) => ({ name: t.name, ok: t.ok, input: t.name === 'submit_answer' ? undefined : t.input, error: t.error })), removed: trace.numericRemovals, models: trace.usage?.map((u) => u.model), costUsd: trace.costUsd, ms: trace.durationMs, wallMs: r.ms });
+    results.push({ id: c.id, persona: c.persona, question: c.question, outcome: trace.outcome, agent: trace.route?.agent, mode: trace.route?.mode, problems, narrative, notice, blocks: blocks.map((b) => b.type), tools: (trace.toolCalls ?? []).map((t) => ({ name: t.name, ok: t.ok, input: t.name === 'submit_answer' ? undefined : t.input, error: t.error })), removed: trace.numericRemovals, models: trace.usage?.map((u) => u.model), costUsd: trace.costUsd, ms: trace.durationMs, wallMs: r.ms });
     console.log(`${problems.length ? '✗' : '✓'} ${c.id.padEnd(16)} ${String(trace.durationMs ?? '').padStart(6)} ms  $${(trace.costUsd ?? 0).toFixed(3)}  ${(narrative || notice || blocks.map((b) => b.type).join(',')).replace(/\s+/g, ' ').slice(0, 100)}${problems.length ? `\n    ${problems.join('\n    ')}` : ''}`);
   } catch (e) {
     results.push({ id: c.id, question: c.question, problems: [`could not run: ${(e as Error).message}`] });

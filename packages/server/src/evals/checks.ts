@@ -10,6 +10,8 @@ export interface Turned {
   narrative: string;
   /** Sentences the figure check removed from the answer. */
   removed: string[];
+  /** The agent the run was routed to. */
+  agent?: string;
 }
 
 type ToolInput = { metrics?: string[]; metric?: string; dimensions?: string[]; request?: { metrics?: string[]; dimensions?: string[] } };
@@ -18,6 +20,7 @@ export function problemsWith(c: EvalCase, t: Turned): string[] {
   const problems: string[] = [];
   const wanted: string[] = [c.outcome].flat();
   if (!wanted.includes(t.outcome ?? '')) problems.push(`outcome ${t.outcome} (want ${wanted.join(' or ')})`);
+  if (c.agent && t.agent !== c.agent) problems.push(`answered by ${t.agent} (want ${c.agent})`);
   // An answer that lost a sentence to the figure check, or arrives with no words, is not a good answer.
   if (t.removed.length && t.outcome === 'answer') problems.push(`${t.removed.length} sentence(s) removed: ${t.removed.join(' | ').slice(0, 200)}`);
   if (t.outcome === 'answer' && !t.narrative.trim()) problems.push('the answer has no narrative');

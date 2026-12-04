@@ -57,7 +57,7 @@ for (const c of GOLDEN.filter((x) => !only || x.id === only)) {
   const problems: string[] = [];
   if (error) problems.push(`threw: ${error}`);
   const all = [...rec.text, ...rec.blocks.map((x) => JSON.stringify(x))].join(' ');
-  problems.push(...problemsWith(c, { outcome: rec2?.outcome, toolCalls: rec2?.toolCalls ?? [], shown: all, narrative: rec.text.join(' '), removed: rec2?.numericRemovals ?? [] }));
+  problems.push(...problemsWith(c, { outcome: rec2?.outcome, toolCalls: rec2?.toolCalls ?? [], shown: all, narrative: rec.text.join(' '), removed: rec2?.numericRemovals ?? [], agent: rec2?.route.agent }));
   if (problems.length) failures.push(`✗ ${c.id} (${c.persona}): ${c.question}\n    ${problems.join('\n    ')}\n    said: ${rec.text.join(' ').slice(0, 220)}`);
   else pass++;
   console.log(`${problems.length ? '✗' : '✓'} ${c.id.padEnd(14)} ${rec.text[0]?.replace(/\s+/g, ' ').slice(0, 110) ?? rec.blocks.map((b) => b.type).join(',')}`);

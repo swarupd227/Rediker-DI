@@ -2,7 +2,7 @@
 // block on it passes the browser's own validation, pages they may not open are refused, grade limits
 // hold, and every page's headline is printed to be read.
 // Usage: RDI_ACCESS_CODE=... npx tsx src/evals/walkthrough.ts --base=https://<app> [--out=file.json]
-import { validateBlock, type AppView, type HomeBriefing, type SearchResult, type Session } from '@rdi/block-schemas';
+import { validateBlock, type AppView, type DataDictionary, type HomeBriefing, type SearchResult, type Session } from '@rdi/block-schemas';
 import { writeFileSync } from 'node:fs';
 import { PERSONAS } from '../personas.ts';
 
@@ -118,6 +118,12 @@ for (const [id, persona] of Object.entries(PERSONAS)) {
 
   const rep = await get('/v1/reports');
   expect(persona.apps.includes('reports') ? rep.status === 200 : rep.status === 404, `${id}: reports ${rep.status}`);
+
+  // The dictionary lists every measure with the tables it comes from.
+  const dict = await get('/v1/dictionary');
+  expect(persona.apps.includes('dictionary') ? dict.status === 200 : dict.status === 404, `${id}: dictionary ${dict.status}`);
+  const measures = (dict.body as DataDictionary | null)?.measures;
+  if (measures) expect(measures.length > 0 && measures.every((m) => m.tables.length > 0), `${id}: a measure names no source table`);
 
   // Student search and Student 360 stay inside the person's grades.
   const found = ((await get('/v1/search?q=Pra&kind=student')).body as { results: SearchResult[] } | null)?.results.filter((x) => x.link.startsWith('/students/')) ?? [];

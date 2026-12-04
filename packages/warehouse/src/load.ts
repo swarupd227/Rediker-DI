@@ -68,7 +68,10 @@ export async function load(snapshot = SNAPSHOT, allowShrink = false) {
       checked[t] = Number(row.n);
     }
     const [[orphans]] = (await root.query('SELECT COUNT(*) AS n FROM k12_enrollment e LEFT JOIN k12_year y ON y.year_id = e.year_id WHERE y.year_id IS NULL')) as unknown as [[{ n: number }]];
-    const problems = buildProblems({ counts: checked, previous: await previousCounts(root), orphanEnrollments: Number(orphans.n) }, allowShrink);
+    const [sourceRows] = (await root.query('SELECT measure, value FROM k12_source_count')) as unknown as [{ measure: string; value: number }[]];
+    const source = Object.fromEntries(sourceRows.map((r) => [r.measure, Number(r.value)]));
+    const [[distinct]] = (await root.query('SELECT COUNT(DISTINCT incident_id) AS n FROM k12_incident')) as unknown as [[{ n: number }]];
+    const problems = buildProblems({ counts: checked, previous: await previousCounts(root), orphanEnrollments: Number(orphans.n), source, incidents: Number(distinct.n) }, allowShrink);
     if (problems.length) throw new Error(`The new build failed its checks, so the one in use is unchanged: ${problems.join('; ')}`);
 
     // As-of: the latest date the data describes (attendance or incidents), not the day it was loaded.

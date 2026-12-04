@@ -32,6 +32,8 @@ export const APP_DDL = [
   // Follow-ups: proposed, then approved or rejected by a person.
   `CREATE TABLE IF NOT EXISTS app_task (id VARCHAR(40) PRIMARY KEY, at DATETIME(3) NOT NULL, status VARCHAR(16) NOT NULL, record JSON NOT NULL, KEY (at))`,
   `CREATE TABLE IF NOT EXISTS app_report (id VARCHAR(40) PRIMARY KEY, at DATETIME(3) NOT NULL, owner VARCHAR(64) NOT NULL, record JSON NOT NULL, KEY (owner, at))`,
+  // Which notifications each person has read.
+  `CREATE TABLE IF NOT EXISTS app_read (user_id VARCHAR(64) NOT NULL, note_id VARCHAR(80) NOT NULL, PRIMARY KEY (user_id, note_id))`,
 ];
 
 // ---- secrets ------------------------------------------------------------------------------------

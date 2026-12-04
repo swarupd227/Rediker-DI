@@ -18,6 +18,7 @@ export type AppId =
   | 'dq'
   | 'todos'
   | 'reports'
+  | 'dictionary'
   | 'audit'
   | 'admin';
 
@@ -155,6 +156,10 @@ export interface SavedReport {
 export interface ReportList {
   items: SavedReport[];
   measures: { name: string; label: string; dimensions: { name: string; label: string }[] }[];
+}
+
+export interface DataDictionary {
+  measures: { name: string; label: string; description: string; formula: string; dimensions: string[]; tables: string[]; caveat?: string }[];
 }
 
 export type NotificationGroup = 'system' | 'agent_runs';

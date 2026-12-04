@@ -108,6 +108,17 @@ export class SemanticService {
     return { name: m.name, label: m.label, description: m.description, formula: formulaOf(m, this.model), basis: m.basis, owner: m.owner, version: this.model.version, dimensionsAllowed: m.dimensionsAllowed.map((d) => this.model.dimensions[d]!.label), caveat: m.caveat };
   }
 
+  /** Every metric with its meaning and the source tables its own query reads. */
+  dictionary() {
+    return Object.keys(this.model.metrics)
+      .map((name) => {
+        const { label, description, formula, dimensionsAllowed, caveat } = this.definition(name);
+        const compiled = compile(SemanticQueryRequest.parse({ metrics: [name] }), { canViewSql: false }, this.env);
+        return { name, label, description, formula, dimensions: dimensionsAllowed, caveat, tables: [...new Set(compiled.lineage.flatMap((l) => l.tables))] };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }
+
   /** The students a counting metric counts, under the same filters and purview. */
   students(req: { metric: string; filters?: { dimension: string; values: string[] }[]; limit?: number }, ctx: QueryContext): Promise<StudentList> {
     return listStudents(this.pool, this.env, req, ctx);

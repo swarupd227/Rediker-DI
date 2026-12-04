@@ -14,6 +14,7 @@ import { ActivityLog, readActivity } from './activity.ts';
 import { fileSender, sendBody } from './compress.ts';
 import { demoGate } from './gate.ts';
 import { DEFAULT_PERSONA, isPersona, PERSONAS, type PersonaDef } from './personas.ts';
+import { Reads } from './reads.ts';
 import { reportNotifications, Reports } from './reports.ts';
 import { assignees, decide, forPerson, maySee, taskNotifications, Tasks, type TaskAction } from './tasks.ts';
 import { VoiceGateway } from '@rdi/voice';
@@ -45,6 +46,7 @@ export interface ServerDeps {
   /** Follow-ups; the same store the Concierge proposes into. */
   tasks?: Tasks;
   reports?: Reports;
+  reads?: Reads;
   /** Speech in and out; without a provider the microphone is hidden. */
   voice?: VoiceGateway;
   /** A shared demo access code; without it there is no gate (local development). */
@@ -63,7 +65,7 @@ export async function startServer(deps: ServerDeps) {
   const store = deps.threadStore;
   const activity = deps.activity ?? new ActivityLog();
   const tasks = deps.tasks ?? new Tasks();
-  const readNotes = new Set<string>();
+  const reads = deps.reads ?? new Reads();
   const voice = deps.voice ?? new VoiceGateway({ provider: null });
   // The school's own words, to bias recognition. Never student names.
   const vocabulary = [...Object.values(semantic.model.metrics).map((m) => m.label), ...['attendance_code', 'infraction', 'department'].flatMap((d) => semantic.dimensionValues[d] ?? [])];
@@ -294,15 +296,16 @@ export async function startServer(deps: ServerDeps) {
       }
     }
     if (method === 'GET' && path === '/v1/notifications') {
-      const read = new Set([...readNotes].filter((k) => k.startsWith(`${who.id}|`)).map((k) => k.slice(who.id.length + 1)));
+      const read = await reads.of(who.id);
       const due = who.apps.includes('reports') ? reportNotifications(await reports.mine(who.id), read) : [];
       return json(res, 200, { notifications: [...taskNotifications(who, await tasks.all(), read), ...due] });
     }
     if (method === 'POST' && path === '/v1/notifications/read') {
       const body = await readBody<{ ids?: unknown }>(req).catch(() => ({ ids: [] }));
-      if (Array.isArray(body.ids)) for (const n of body.ids.slice(0, 200)) readNotes.add(`${who.id}|${String(n).slice(0, 80)}`);
+      if (Array.isArray(body.ids)) await reads.add(who.id, body.ids.map(String));
       return json(res, 204);
     }
+    if (method === 'GET' && path === '/v1/dictionary') return who.apps.includes('dictionary') ? json(res, 200, { measures: semantic.dictionary() }) : json(res, 404, { code: 'NOT_FOUND' });
     // ---- saved reports: private to their owner, run under the owner's grades ----
     const reportPath = /^\/v1\/reports(?:\/(rpt_[a-z0-9]+))?$/.exec(path);
     if (reportPath) {
