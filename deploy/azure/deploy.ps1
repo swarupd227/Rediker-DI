@@ -106,6 +106,14 @@ switch ($Step) {
     }
     if ($s -ne 'Succeeded') { throw "Seed ended $s; see the job's console log in Log Analytics (ContainerAppConsoleLogs_CL)." }
     Write-Host 'Seed succeeded.'
+    # The app reads which build it is serving when it starts, so a running one is restarted onto the new data.
+    # On a first deploy there is no app yet.
+    $appUrl = "$base/Microsoft.App/containerApps/$($E.APP)"
+    $revision = az rest --method GET --url "$appUrl`?$api" --subscription $sub --query properties.latestReadyRevisionName -o tsv 2>$null
+    if ($revision) {
+      Invoke-Arm POST "$appUrl/revisions/$revision/restart`?$api" @{} | Out-Null
+      Write-Host "App restarted onto the new data ($revision)."
+    }
   }
   'migrate' {
     $jobUrl = "$base/Microsoft.App/jobs/$($E.JOB)"
