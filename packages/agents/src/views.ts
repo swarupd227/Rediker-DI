@@ -256,7 +256,7 @@ async function buildView(id: K12ViewId, svc: SemanticService, ctx: ViewContext, 
 async function dataQuality(pool: Pool, svc: SemanticService): Promise<AppView> {
   const run = async <T>(sql: string) => ((await pool.query(sql)) as unknown as [T[]])[0];
   const counts = Object.fromEntries((await run<{ measure: string; value: number }>('SELECT measure, value FROM k12_source_count')).map((r) => [r.measure, Number(r.value)]));
-  const [[b]] = (await pool.query('SELECT build_id, as_of_date, completed_at, extracted_at, source_server, source_database, notes FROM meta_build ORDER BY completed_at DESC LIMIT 1')) as unknown as [[{ build_id: string; as_of_date: string; completed_at: string; extracted_at: string; source_server: string; source_database: string; notes: { counts: Record<string, number> } | string }]];
+  const [[b]] = (await pool.query('SELECT build_id, as_of_date, completed_at, extracted_at, notes FROM meta_build ORDER BY completed_at DESC LIMIT 1')) as unknown as [[{ build_id: string; as_of_date: string; completed_at: string; extracted_at: string; notes: { counts: Record<string, number> } | string }]];
   const notes = typeof b.notes === 'string' ? (JSON.parse(b.notes) as { counts: Record<string, number> }) : b.notes;
   const yearRows = await run<{ school_year: string; students: number; attendance: number; incidents: number; school_days: number }>(
     `SELECT e.school_year, COUNT(*) AS students,
@@ -309,7 +309,7 @@ async function dataQuality(pool: Pool, svc: SemanticService): Promise<AppView> {
   };
   return {
     title: 'Data quality',
-    lede: `Snapshot of ${b.source_database} on ${b.source_server}, extracted ${b.extracted_at.slice(0, 10)}, built ${b.completed_at.slice(0, 10)} (build ${b.build_id}, semantic model ${svc.model.version}).`,
+    lede: `Snapshot of Rediker AdminPlus, extracted ${b.extracted_at.slice(0, 10)}, built ${b.completed_at.slice(0, 10)} (build ${b.build_id}, semantic model ${svc.model.version}).`,
     take: { headline: 'Enrolment, attendance, discipline, schedules and contacts are usable; report-card grades are not recorded in this school’s data.' },
     tiles: [
       { label: 'Student records', value: c(notes.counts.enrollment), detail: 'one per student per year' },

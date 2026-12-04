@@ -2,6 +2,7 @@
 // broken down by, and which AdminPlus tables it comes from. Read from the semantic model the queries use.
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router';
 import { Skeleton } from '@rdi/ui';
 import { useSession } from '../session/SessionProvider.tsx';
 import { useUi } from '../shell/uiStore.ts';
@@ -9,15 +10,25 @@ import page from './Page.module.css';
 import styles from './AuditLogPage.module.css';
 import own from './TodosPage.module.css';
 
+// Keyed by the address's search, so a new one (or the menu's plain link) starts the box afresh.
 export function DictionaryPage() {
+  const [params] = useSearchParams();
+  const find = params.get('find') ?? '';
+  return <Dictionary key={find} initial={find} />;
+}
+
+function Dictionary({ initial }: { initial: string }) {
   const { api } = useSession();
   const q = useQuery({ queryKey: ['dictionary'], queryFn: () => api.dictionary() });
-  const [find, setFind] = useState('');
+  // A source label under a figure opens the dictionary already narrowed to its table.
+  const [find, setFind] = useState(initial);
   useEffect(() => {
     useUi.getState().visit({ kind: 'view', path: '/dictionary', label: 'Data Dictionary' });
   }, []);
   const needle = find.trim().toLowerCase();
-  const items = q.data?.measures.filter((m) => !needle || `${m.label} ${m.description} ${m.tables.join(' ')}`.toLowerCase().includes(needle));
+  // A table's exact name lists the measures read from it, not every mention of the word.
+  const table = q.data?.measures.some((m) => m.tables.includes(find.trim()));
+  const items = q.data?.measures.filter((m) => (table ? m.tables.includes(find.trim()) : !needle || `${m.label} ${m.description} ${m.tables.join(' ')}`.toLowerCase().includes(needle)));
   return (
     <div className={page.page}>
       <header className={page.header}>

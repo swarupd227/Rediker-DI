@@ -9,6 +9,7 @@ import { appPool, readerPool, SettingStore, warehouseAvailable } from '@rdi/ware
 import { ActivityLog } from './activity.ts';
 import { startServer } from './server.ts';
 import { PERSONAS } from './personas.ts';
+import { Pins } from './pins.ts';
 import { Reads } from './reads.ts';
 import { Reports } from './reports.ts';
 import { assignees, Tasks } from './tasks.ts';
@@ -41,7 +42,7 @@ const voice = new VoiceGateway({
       ? new AzureSpeechProvider({ key: speechKey, region: speechRegion, voice: process.env.DI_AZURE_SPEECH_VOICE })
       : null,
 });
-await startServer({ voice, reads: new Reads(app), port, semantic, pool, concierge, audit, ai, threadStore: new ThreadStore(app), activity: new ActivityLog(app), tasks, reports, accessCode: process.env.DI_DEMO_ACCESS_CODE || undefined, secret: process.env.DI_SECRET_KEY, staticDir: process.env.DI_STATIC_DIR });
+await startServer({ voice, reads: new Reads(app), pins: new Pins(app), port, semantic, pool, concierge, audit, ai, threadStore: new ThreadStore(app), activity: new ActivityLog(app), tasks, reports, accessCode: process.env.DI_DEMO_ACCESS_CODE || undefined, secret: process.env.DI_SECRET_KEY, staticDir: process.env.DI_STATIC_DIR });
 console.log(
   [
     `Rediker DI server on http://localhost:${port}`,

@@ -78,7 +78,7 @@ export class SemanticService {
 
   static async create(pool: Pool, tenant: string): Promise<SemanticService> {
     const model = loadModel(tenant);
-    const [builds] = (await pool.query("SELECT build_id, as_of_date, completed_at, extracted_at, source_database FROM meta_build WHERE state = 'completed' ORDER BY completed_at DESC LIMIT 1")) as unknown as [{ build_id: string; as_of_date: string; completed_at: string; extracted_at: string; source_database: string }[]];
+    const [builds] = (await pool.query("SELECT build_id, as_of_date, completed_at, extracted_at FROM meta_build WHERE state = 'completed' ORDER BY completed_at DESC LIMIT 1")) as unknown as [{ build_id: string; as_of_date: string; completed_at: string; extracted_at: string }[]];
     const b = builds[0];
     if (!b) throw new Error(`School ${tenant} has no completed build. Run npm run db:load.`);
     const [[year]] = (await pool.query('SELECT name FROM k12_year WHERE is_active = 1 ORDER BY sort_order DESC LIMIT 1')) as unknown as [[{ name: string } | undefined]];
@@ -91,7 +91,7 @@ export class SemanticService {
         dimensionValues[dim.name] = rows.map((r) => String(Object.values(r)[0]));
       }
     }
-    return new SemanticService(model, pool, { buildId: b.build_id, asOf: b.as_of_date.slice(0, 10), completedAt: b.completed_at.replace(' ', 'T'), extractedAt: b.extracted_at, source: `Rediker AdminPlus (${b.source_database})`, currentYear: year.name }, dimensionValues);
+    return new SemanticService(model, pool, { buildId: b.build_id, asOf: b.as_of_date.slice(0, 10), completedAt: b.completed_at.replace(' ', 'T'), extractedAt: b.extracted_at, source: 'Rediker AdminPlus', currentYear: year.name }, dimensionValues);
   }
 
   private get env(): CompileEnv {

@@ -12,6 +12,7 @@ import { useSession } from '../session/SessionProvider.tsx';
 import { ConversationBar } from '../shell/ConversationBar.tsx';
 import { useShellBlockHost } from '../shell/useShellBlockHost.ts';
 import { useUi } from '../shell/uiStore.ts';
+import { PinnedBlocks } from './PinnedBlocks.tsx';
 import styles from './HomePage.module.css';
 
 /** Enough to start from. The list below is what matters; a wall of prompts pushes it off the screen. */
@@ -141,6 +142,9 @@ export function HomePage() {
             )}
           </div>
         </div>
+
+        {/* Below the briefing, so what needs attention stays first. */}
+        <PinnedBlocks />
 
         <p className={styles.footnote}>
           Signed in as {session.user.name}, {session.user.title}. Figures come from governed definitions in the semantic layer.

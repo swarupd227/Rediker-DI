@@ -2,7 +2,7 @@
 import type {
   AuditLogPage,
   AuditRunTrace,
-  ActivityEntry, FollowUpSet, ReportList, DataDictionary, ReportSchedule, Block, FollowUpTaskView,
+  ActivityEntry, FollowUpSet, ReportList, DataDictionary, PinnedBlock, ReportSchedule, Block, FollowUpTaskView,
   AppNotification,
   AppView,
   AppViewId,
@@ -119,6 +119,9 @@ export function createApiClient({ baseUrl, token }: ApiClientOptions) {
     },
     decideTask: (id: string, body: { action: 'approve' | 'reject' | 'done'; ownerId?: string; due?: string }) => send<void>('POST', `/v1/tasks/${encodeURIComponent(id)}`, body),
     dictionary: () => get<DataDictionary>('/v1/dictionary'),
+    pins: () => get<{ items: PinnedBlock[] }>('/v1/pins'),
+    pin: (block: Block) => send<void>('POST', '/v1/pins', { block }),
+    unpin: (id: string) => send<void>('DELETE', `/v1/pins/${encodeURIComponent(id)}`),
     reports: () => get<ReportList>('/v1/reports'),
     runReport: (id: string) => get<{ blocks: Block[]; years: string[]; caveats: string[] }>(`/v1/reports/${encodeURIComponent(id)}`),
     saveReport: (body: { metric: string; dimension?: string; schedule: ReportSchedule }) => send<void>('POST', '/v1/reports', body),

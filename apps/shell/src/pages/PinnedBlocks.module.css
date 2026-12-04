@@ -1,0 +1,31 @@
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* Under its own card, at the right, so it is plainly that card's button. */
+.list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.remove {
+  justify-self: end;
+  margin-top: var(--space-2);
+}
+
+@media (width < 768px) {
+  .remove {
+    min-height: var(--target-min);
+  }
+}

@@ -116,6 +116,9 @@ for (const [id, persona] of Object.entries(PERSONAS)) {
     expect(items.every((t) => t.grades.every((g) => persona.purviewGrades!.includes(g))), `${id}: sees a task outside the grades`);
   }
 
+  // Everyone has a Home to pin to.
+  expect((await get('/v1/pins')).status === 200, `${id}: pins`);
+
   const rep = await get('/v1/reports');
   expect(persona.apps.includes('reports') ? rep.status === 200 : rep.status === 404, `${id}: reports ${rep.status}`);
   // Every standard report runs for everyone who has Reports, and its blocks display.

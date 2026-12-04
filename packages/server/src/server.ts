@@ -14,6 +14,7 @@ import { ActivityLog, readActivity } from './activity.ts';
 import { fileSender, sendBody } from './compress.ts';
 import { demoGate } from './gate.ts';
 import { DEFAULT_PERSONA, isPersona, PERSONAS, type PersonaDef } from './personas.ts';
+import { MAX_PINS, newPin, Pins } from './pins.ts';
 import { Reads } from './reads.ts';
 import { reportNotifications, Reports } from './reports.ts';
 import { assignees, decide, forPerson, maySee, taskNotifications, Tasks, type TaskAction } from './tasks.ts';
@@ -47,6 +48,7 @@ export interface ServerDeps {
   tasks?: Tasks;
   reports?: Reports;
   reads?: Reads;
+  pins?: Pins;
   /** Speech in and out; without a provider the microphone is hidden. */
   voice?: VoiceGateway;
   /** A shared demo access code; without it there is no gate (local development). */
@@ -66,6 +68,7 @@ export async function startServer(deps: ServerDeps) {
   const activity = deps.activity ?? new ActivityLog();
   const tasks = deps.tasks ?? new Tasks();
   const reads = deps.reads ?? new Reads();
+  const pins = deps.pins ?? new Pins();
   const voice = deps.voice ?? new VoiceGateway({ provider: null });
   // The school's own words, to bias recognition. Never student names.
   const vocabulary = [...Object.values(semantic.model.metrics).map((m) => m.label), ...['attendance_code', 'infraction', 'department'].flatMap((d) => semantic.dimensionValues[d] ?? [])];
@@ -306,6 +309,24 @@ export async function startServer(deps: ServerDeps) {
       return json(res, 204);
     }
     if (method === 'GET' && path === '/v1/dictionary') return who.apps.includes('dictionary') ? json(res, 200, { measures: semantic.dictionary() }) : json(res, 404, { code: 'NOT_FOUND' });
+    // ---- pins: private to their owner ----
+    const pinPath = /^\/v1\/pins(?:\/(pin_[a-f0-9]+))?$/.exec(path);
+    if (pinPath) {
+      if (method === 'GET' && !pinPath[1]) return json(res, 200, { items: await pins.mine(who.id) });
+      if (method === 'POST' && !pinPath[1]) {
+        const body = await readBody<{ block?: unknown }>(req).catch(() => ({}) as { block?: unknown });
+        const pin = newPin(who.id, body.block);
+        if (!pin) return json(res, 400, { code: 'INVALID_INPUT' });
+        const have = await pins.mine(who.id);
+        if (have.length >= MAX_PINS && !have.some((p) => p.id === pin.id)) return json(res, 409, { code: 'FULL' });
+        await pins.save(who.id, pin);
+        return json(res, 204);
+      }
+      if (method === 'DELETE' && pinPath[1]) {
+        await pins.remove(who.id, pinPath[1]);
+        return json(res, 204);
+      }
+    }
     // ---- saved reports: private to their owner, run under the owner's grades ----
     const reportPath = /^\/v1\/reports(?:\/(rpt_[a-z0-9]+))?$/.exec(path);
     if (reportPath) {

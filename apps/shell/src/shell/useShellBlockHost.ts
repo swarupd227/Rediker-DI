@@ -2,6 +2,7 @@
 // Blocks never call APIs; everything they can do goes through this host.
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import type { Block, BlockAction, ContextRef } from '@rdi/block-schemas';
 import type { BlockHost } from '@rdi/blocks';
 import { tableCsv } from '@rdi/blocks';
@@ -42,6 +43,7 @@ export function useShellBlockHost({ threadId }: ShellHostOptions = {}): BlockHos
   const { session, api, send, startThread } = useSession();
   const navigate = useNavigate();
   const toast = useToast();
+  const client = useQueryClient();
   const { openWorkspace } = useUi.getState();
 
   return useMemo<BlockHost>(() => {
@@ -68,6 +70,16 @@ export function useShellBlockHost({ threadId }: ShellHostOptions = {}): BlockHos
             // The rows open beside the conversation; "Ask about this" in the pane puts them on the next message.
             openWorkspace({ kind: 'block', block, label: block.title ?? label, threadId });
             return;
+          case 'pin':
+            // A card without a heading of its own keeps the name it was pinned under.
+            void api.pin({ ...block, title: block.title ?? label }).then(
+              () => {
+                toast.show('Pinned to Home');
+                void client.invalidateQueries({ queryKey: ['pins'] });
+              },
+              (e: unknown) => toast.show((e as { status?: number }).status === 409 ? 'Home holds 20 pins. Remove one and try again.' : 'That could not be pinned. Try again.'),
+            );
+            return;
           case 'drill':
           case 'ask_followup':
             void ask(String(action.params?.question ?? `Drill into ${String(action.params?.category ?? label)}`), [{ type: 'block', ref: block.id, label }]);
@@ -80,7 +92,8 @@ export function useShellBlockHost({ threadId }: ShellHostOptions = {}): BlockHos
         if (source.kind === 'metric') {
           void ask(`Explain ${source.label.replace(/ \(definition\)$/, '')}`, [{ type: 'block', ref: block.id, label: source.label }]);
         } else {
-          toast.show(`${source.label} is read from the school’s snapshot`);
+          // The dictionary lists what is read from that AdminPlus table.
+          void navigate(`/dictionary?find=${encodeURIComponent(source.label.replace(/^Rediker /, ''))}`);
         }
       },
       onCancelRun: (runId) => void api.cancelRun(runId),
@@ -98,5 +111,5 @@ export function useShellBlockHost({ threadId }: ShellHostOptions = {}): BlockHos
         if (option) void ask(option.label);
       },
     };
-  }, [session, api, send, startThread, navigate, toast, threadId, openWorkspace]);
+  }, [session, api, send, startThread, navigate, toast, client, threadId, openWorkspace]);
 }

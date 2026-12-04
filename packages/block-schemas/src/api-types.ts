@@ -160,6 +160,13 @@ export interface ReportList {
   measures: { name: string; label: string; dimensions: { name: string; label: string }[] }[];
 }
 
+/** A block kept on a person's Home, as it was shown when they pinned it. */
+export interface PinnedBlock {
+  id: string;
+  pinnedAt: string;
+  block: Block;
+}
+
 export interface DataDictionary {
   measures: { name: string; label: string; description: string; formula: string; dimensions: string[]; tables: string[]; caveat?: string }[];
 }
