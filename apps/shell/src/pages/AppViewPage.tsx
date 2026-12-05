@@ -62,16 +62,30 @@ function Frame({ q, children }: { q: ReturnType<typeof useView>; children: (v: A
 }
 
 /** Charts, short lists and narrow tables sit side by side when there are two or more; wide tables take the row. */
-const half = (b: AppView['blocks'][number]) => b.type === 'chart' || b.type === 'list' || b.type === 'kpi' || (b.type === 'table' && b.data.columns.length <= 4);
+const half = (b: AppView['blocks'][number]) => b.type === 'chart' || b.type === 'list' || b.type === 'kpi' || (b.type === 'table' && b.data.columns.length <= 3);
+
+/** Which blocks take half a row. One left without a partner takes the whole row, so no gap sits beside it. */
+function halfRows(blocks: AppView['blocks']) {
+  const side = blocks.map(half);
+  let run = 0;
+  for (let i = 0; i <= side.length; i++) {
+    if (side[i]) run++;
+    else {
+      if (run % 2) side[i - 1] = false;
+      run = 0;
+    }
+  }
+  return side;
+}
 
 export function Blocks({ view }: { view: AppView }) {
   const host = useShellBlockHost({});
-  const halves = view.blocks.filter(half).length;
+  const side = halfRows(view.blocks);
   return (
     <BlockHostProvider value={host}>
       <div className={styles.dashboard}>
-        {view.blocks.map((b) => (
-          <div key={b.id} className={halves > 1 && half(b) ? styles.half : styles.full}>
+        {view.blocks.map((b, i) => (
+          <div key={b.id} className={side[i] ? styles.half : styles.full}>
             <BlockRenderer block={b} />
           </div>
         ))}
