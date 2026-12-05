@@ -53,6 +53,8 @@ const CHAR_PX = 8;
 const CELL_PADDING_PX = 34;
 /** Text this short stays on one line; longer text wraps at word breaks. */
 const SHORT_TEXT = 28;
+/** The most a name column insists on in a two-column table on a phone, so the figures stay on screen. */
+const PHONE_PAIR_MIN_PX = 120;
 
 /** The first column's value, as a link to the record the row stands for. */
 function OpenCell(p: ICellRendererParams & { nav: RowNav }) {
@@ -112,6 +114,8 @@ export default function DataGrid({ columns, rows, nav, sort, layout = 'auto', fi
   const { density, resolvedTheme } = usePreferences();
   const firstShown = columns.find((c) => !c.hidden)?.field;
   const anyActions = !!nav?.actions.some((a) => a?.length);
+  // Name and figure on a phone: the name wraps rather than pushing the figure off the screen.
+  const phonePair = columns.filter((c) => !c.hidden).length === 2 && !anyActions && typeof window.matchMedia === 'function' && window.matchMedia('(width <= 640px)').matches;
 
   const columnDefs = useMemo<ColDef[]>(
     () => [
@@ -131,7 +135,8 @@ export default function DataGrid({ columns, rows, nav, sort, layout = 'auto', fi
         return {
           field: c.field,
           headerName: c.headerName,
-          pinned: c.pinned,
+          // Not pinned there: a pinned column ignores flex and keeps AG Grid's 200px.
+          pinned: phonePair ? undefined : c.pinned,
           hide: c.hidden,
           width: c.width,
           flex: c.width ? undefined : Math.min(3, Math.max(1, Math.round(longest / 16))),
@@ -139,7 +144,7 @@ export default function DataGrid({ columns, rows, nav, sort, layout = 'auto', fi
           // a crowded grid scrolls sideways instead.
           // Short phrases are capped at 200px so a six-column report table fits its card; past that
           // they wrap at word breaks.
-          minWidth: Math.min(200, Math.max(64, Math.round(unbroken * CHAR_PX) + CELL_PADDING_PX)),
+          minWidth: Math.min(phonePair && !isNum ? PHONE_PAIR_MIN_PX : 200, Math.max(64, Math.round(unbroken * CHAR_PX) + CELL_PADDING_PX)),
           sort: sort?.find((s) => s.field === c.field)?.dir,
           type: isNum ? 'rightAligned' : undefined,
           // A column's own cellClass replaces the one from its type, so the alignment is repeated here.
@@ -157,7 +162,7 @@ export default function DataGrid({ columns, rows, nav, sort, layout = 'auto', fi
         ? [{ colId: 'row_actions', headerName: 'Next step', sortable: false, resizable: true, minWidth: 180, flex: 2, wrapText: true, autoHeight: true, cellRenderer: ActionsCell, cellRendererParams: { nav } } satisfies ColDef]
         : []),
     ],
-    [columns, rows, sort, filters, nav, firstShown, anyActions],
+    [columns, rows, sort, filters, nav, firstShown, anyActions, phonePair],
   );
 
   return (
